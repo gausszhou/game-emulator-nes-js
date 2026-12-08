@@ -1,6 +1,12 @@
+/**
+ * NES 音频处理单元（APU）。
+ *
+ * 这里只负责硬件侧的声道与采样生成；把采样写入 Web Audio 由宿主应用负责，
+ * 因此本文件不出现 AudioContext（core 不得依赖 DOM / 浏览器 API）。
+ */
 class AudioChannel {
   samples = new Float32Array(0);
-  
+
   sample() {
     return 0;
   }
@@ -19,21 +25,13 @@ export class APU {
   noise = new NoiseChannel();
   dmc = new DMCChannel();
 
-  // Web Audio API
-  audioContext = new AudioContext();
-  sampleRate = 44100;
+  /** 已推进的音频时钟周期数。 */
+  cycles = 0;
 
   constructor() {}
 
   tick(cpuCycles: number) {
-    // 每个CPU周期 = 3个PPU周期
-    const ppuCycles = cpuCycles * 3;
-
-    // 每个PPU周期 = 1个音频样本
-    const samples = this.generateSamples(ppuCycles);
-
-    // 播放音频
-    this.playSamples(samples);
+    this.cycles += cpuCycles;
   }
 
   generateSamples(count: number) {
@@ -47,24 +45,5 @@ export class APU {
         this.dmc.sample() * 0.11;
     }
     return samples;
-  }
-
-  playSamples(samples: Float32Array) {
-    // 创建音频缓冲区
-    const audioBuffer = this.audioContext.createBuffer(
-      1,
-      samples.length,
-      this.sampleRate
-    );
-    const channelData = audioBuffer.getChannelData(0);
-    channelData.set(samples);
-
-    // 创建音频源节点
-    const sourceNode = this.audioContext.createBufferSource();
-    sourceNode.buffer = audioBuffer;
-    sourceNode.connect(this.audioContext.destination);
-
-    // 播放音频
-    sourceNode.start(0);
   }
 }

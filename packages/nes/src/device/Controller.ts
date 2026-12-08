@@ -1,9 +1,14 @@
+/**
+ * 标准 NES 控制器：$4016/$4017 的移位读取。
+ *
+ * 键盘监听属于宿主应用（apps/web）的职责，本类只维护硬件状态机。
+ */
 export class Controller {
   state = 0;
   strobe = false;
   index = 0;
-  
-  // 标准NES控制器按钮映射
+
+  // 标准NES控制器按钮映射（位序 = 硬件移位顺序）
   buttons = {
     A: 0,
     B: 1,
@@ -26,25 +31,5 @@ export class Controller {
     const value = (this.state >> this.index) & 1;
     this.index = (this.index + 1) % 8;
     return value;
-  }
-
-  // 键盘映射
-  mapKeyboard() {
-    const keyMap = {
-      KeyZ: "A",
-      KeyX: "B",
-      Enter: "START",
-      ShiftRight: "SELECT",
-      ArrowUp: "UP",
-      ArrowDown: "DOWN",
-      ArrowLeft: "LEFT",
-      ArrowRight: "RIGHT",
-    };
-
-    window.addEventListener("keydown", (e) => {
-    });
-
-    window.addEventListener("keyup", (e) => {
-    });
   }
 }

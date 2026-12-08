@@ -1,3 +1,8 @@
+/**
+ * Canvas 屏幕：把 PPU 的帧缓冲绘制到 DOM。
+ *
+ * 属于宿主应用（apps/web）职责——`@gausszhou/nes` 内部不出现 DOM API。
+ */
 export class Screen {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
@@ -13,7 +18,8 @@ export class Screen {
     container.appendChild(this.canvas);
   }
 
-  render(pixels: Uint8Array) {
+  /** 接受 256×240 的像素缓冲（PPU 帧缓冲为 Uint32Array）。 */
+  render(pixels: ArrayLike<number>) {
     // 渲染像素到Canvas
     for (let y = 0; y < this.height; y++) {
       for (let x = 0; x < this.width; x++) {
