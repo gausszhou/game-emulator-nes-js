@@ -3,13 +3,21 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "tsc && vite build",
-    "preview": "vite preview"
+    "dev": "pnpm --filter @gausszhou/nes-web dev",
+    "build": "pnpm -r build",
+    "preview": "pnpm --filter @gausszhou/nes-web preview",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fetch:nestest": "node scripts/fetch-nestest.mjs"
   },
   "devDependencies": {
-    "typescript": "~5.9.3",
-    "vite": "^7.2.4"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

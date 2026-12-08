@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    /* core 不得依赖浏览器 API：故意不包含 DOM */
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src", "test"]
+}
