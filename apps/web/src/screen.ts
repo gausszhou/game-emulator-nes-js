@@ -42,7 +42,14 @@ export class Screen {
     this.imageData = bufferCtx.createImageData(this.width, this.height);
     this.pixels = new Uint32Array(this.imageData.data.buffer);
 
-    container.appendChild(this.canvas);
+    // 插到最前面：CRT 扫描线与待机提示要压在画面之上
+    container.prepend(this.canvas);
+  }
+
+  /** 关机时清成黑屏。 */
+  clear() {
+    this.ctx.fillStyle = "#000";
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   render(frameBuffer: Uint32Array) {
