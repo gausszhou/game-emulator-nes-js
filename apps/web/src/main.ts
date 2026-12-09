@@ -73,10 +73,13 @@ if ($app) {
         saveTimer = window.setInterval(persistBattery, 2000);
       }
 
-      await startAudio();
       status.textContent = `${file.name} · ${(data.byteLength / 1024).toFixed(1)} KB`;
       status.classList.remove("error");
+
+      // 先把画面跑起来：浏览器在没有用户手势时会让 AudioContext.resume() 一直挂着，
+      // 若在这里 await，游戏就永远启动不了。音频追上来之后再把采样率对齐。
       player.start();
+      void startAudio();
     } catch (error) {
       status.textContent = `无法加载：${error instanceof Error ? error.message : String(error)}`;
       status.classList.add("error");
