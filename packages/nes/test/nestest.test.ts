@@ -21,10 +21,9 @@ const hasAssets = existsSync(romPath) && existsSync(logPath);
 const describeIf = hasAssets ? describe : describe.skip;
 
 /**
- * nestest 官方指令部分的条数上限：第 5260 条起是带 `*` 的非法操作码（LAX 等），
- * 本项目暂不实现，见 ROADMAP 阶段 2 的 P1 项。
+ * 参考日志的完整长度（官方指令 + 带 `*` 的非法操作码段），共 8991 条。
+ * 全量通过即达到 ROADMAP 阶段 2 的验收标准「逐行一致」。
  */
-const OFFICIAL_INSTRUCTIONS = 5259;
 
 interface Snapshot {
   pc: number;
@@ -71,7 +70,7 @@ function describeState(state: Omit<Snapshot, "dots">): string {
 }
 
 describeIf("nestest / CPU 指令级一致性", () => {
-  it(`前 ${OFFICIAL_INSTRUCTIONS} 条官方指令与参考日志完全一致`, () => {
+  it("全部 8991 条指令（含非法操作码）与参考日志完全一致", () => {
     const nes = new NES();
     nes.loadROM(new Uint8Array(readFileSync(romPath)));
 
@@ -88,7 +87,10 @@ describeIf("nestest / CPU 指令级一致性", () => {
       .split(/\r?\n/)
       .filter((line) => line.length > 0);
 
-    const total = Math.min(OFFICIAL_INSTRUCTIONS, lines.length);
+    // 锁定资产：日志被截断或换成别的版本时立刻失败，而不是「跑了个空测试」
+    expect(lines.length).toBe(8991);
+
+    const total = lines.length;
     const failures: string[] = [];
 
     let previousExpected: Snapshot | null = null;
