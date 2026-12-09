@@ -1,4 +1,5 @@
 import type { NES } from "@gausszhou/nes";
+import type { Audio } from "./audio";
 import type { Screen } from "./screen";
 
 /** NTSC 帧间隔（毫秒）。 */
@@ -14,14 +15,16 @@ const MAX_CATCH_UP_MS = 100;
 export class Player {
   private readonly nes: NES;
   private readonly screen: Screen;
+  private readonly audio: Audio | null;
   private rafId = 0;
   private running = false;
   private lastTime = 0;
   private accumulator = 0;
 
-  constructor(nes: NES, screen: Screen) {
+  constructor(nes: NES, screen: Screen, audio: Audio | null = null) {
     this.nes = nes;
     this.screen = screen;
+    this.audio = audio;
   }
 
   get isRunning(): boolean {
@@ -41,6 +44,12 @@ export class Player {
     cancelAnimationFrame(this.rafId);
   }
 
+  /** 把这一帧生成的采样交给音频链路；没有音频时同样要取走，避免环形缓冲堆满。 */
+  private feedAudio() {
+    const samples = this.nes.apu.drainSamples();
+    if (samples.length > 0) this.audio?.push(samples);
+  }
+
   private readonly loop = (now: number) => {
     if (!this.running) return;
 
@@ -54,6 +63,7 @@ export class Player {
     }
 
     this.screen.render(this.nes.frameBuffer);
+    this.feedAudio();
     this.rafId = requestAnimationFrame(this.loop);
   };
 }
