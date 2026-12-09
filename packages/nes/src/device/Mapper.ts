@@ -1,89 +1,63 @@
-interface Rom {
-  header: Uint8Array;
-  prgRom: Uint8Array;
-  chrRom: Uint8Array;
-}
+import type { Cartridge } from "./Cartridge";
 
-class Mapper000 {
-  prgRom: Uint8Array;
-  chrRom: Uint8Array;
+/**
+ * Mapper（卡带内存映射控制器）：把 CPU/PPU 地址翻译到卡带 ROM/RAM。
+ *
+ * CPU 侧只关心 $4020-$FFFF 中映射到卡带的部分（PRG RAM 由 Bus 直接访问）。
+ * PPU 侧是 $0000-$1FFF 的图案表。
+ */
+export abstract class Mapper {
+  protected cartridge: Cartridge;
 
-  constructor(rom: Rom) {
-    // 最简单的Mapper：16KB或32KB PRG ROM
-    this.prgRom = rom.prgRom;
-    this.chrRom = rom.chrRom;
+  constructor(cartridge: Cartridge) {
+    this.cartridge = cartridge;
   }
 
-  read(address: number) {
-    if (address >= 0x8000 && address <= 0xffff) {
-      return this.prgRom[address & (this.prgRom.length - 1)];
-    }
-    return 0;
+  /** CPU 读：$8000-$FFFF。 */
+  abstract readCpu(address: number): number;
+
+  /** CPU 写：用于 bank 切换，NROM 忽略。 */
+  abstract writeCpu(address: number, value: number): void;
+
+  /** PPU 读：$0000-$1FFF 图案表。 */
+  abstract readPpu(address: number): number;
+
+  /** PPU 写：只有 CHR RAM 卡带需要。 */
+  writePpu(_address: number, _value: number): void {
+    // 默认无 CHR RAM
   }
-}
 
-class Mapper001 {
-  prgRom: Uint8Array;
-  chrRom: Uint8Array;
-
-  constructor(rom: Rom) {
-    // MMC1：16KB或32KB PRG ROM，8KB CHR ROM
-    this.prgRom = rom.prgRom;
-    this.chrRom = rom.chrRom;
-  }
-}
-
-class Mapper002 {
-  prgRom: Uint8Array;
-  chrRom: Uint8Array;
-
-  constructor(rom: Rom) {
-    // UxROM：16KB或32KB PRG ROM，8KB CHR ROM
-    this.prgRom = rom.prgRom;
-    this.chrRom = rom.chrRom;
-  }
-}
-
-class Mapper003 {
-  prgRom: Uint8Array;
-  chrRom: Uint8Array;
-
-  constructor(rom: Rom) {
-    // CNROM：16KB或32KB PRG ROM，8KB CHR ROM
-    this.prgRom = rom.prgRom;
-    this.chrRom = rom.chrRom;
-  }
-}
-
-class Mapper004 {
-  prgRom: Uint8Array;
-  chrRom: Uint8Array;
-
-  constructor(rom: Rom) {
-    // MMC3：16KB或32KB PRG ROM，8KB CHR ROM
-    this.prgRom = rom.prgRom;
-    this.chrRom = rom.chrRom;
-  }
-}
-
-// 不同卡带的内存映射控制器
-export class Mapper {
-  static create(rom: Rom) {
-    const mapperId = rom.header[6] >> 4;
-
-    switch (mapperId) {
+  static create(cartridge: Cartridge): Mapper {
+    switch (cartridge.mapperId) {
       case 0:
-        return new Mapper000(rom); // NROM
-      case 1:
-        return new Mapper001(rom); // MMC1
-      case 2:
-        return new Mapper002(rom); // UxROM
-      case 3:
-        return new Mapper003(rom); // CNROM
-      case 4:
-        return new Mapper004(rom); // MMC3
+        return new NRom(cartridge);
       default:
-        throw new Error(`不支持的Mapper: ${mapperId}`);
+        throw new Error(`暂不支持的 Mapper：${cartridge.mapperId}（当前仅支持 0 / NROM）`);
     }
+  }
+}
+
+/**
+ * NROM（Mapper 000）：最简单的卡带。
+ * - PRG 16 KB 时镜像到 $8000-$FFFF，32 KB 时两段各自独立。
+ * - CHR 8 KB 直接映射，无 bank 切换。
+ */
+export class NRom extends Mapper {
+  readCpu(address: number): number {
+    const prg = this.cartridge.prgRom;
+    const mask = prg.length > 0x4000 ? 0x7fff : 0x3fff;
+    return prg[address & mask];
+  }
+
+  writeCpu(_address: number, _value: number): void {
+    // NROM 没有任何可写的 mapper 寄存器
+  }
+
+  readPpu(address: number): number {
+    return this.cartridge.readChr(address);
+  }
+
+  writePpu(address: number, value: number): void {
+    this.cartridge.writeChr(address, value);
   }
 }

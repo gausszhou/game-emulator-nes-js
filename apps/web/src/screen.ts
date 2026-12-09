@@ -1,32 +1,56 @@
 /**
  * Canvas 屏幕：把 PPU 的帧缓冲绘制到 DOM。
  *
- * 属于宿主应用（apps/web）职责——`@gausszhou/nes` 内部不出现 DOM API。
+ * 帧缓冲是 256×240 的小端 RGBA（`0xAABBGGRR`），所以可以先整体 `set()` 进
+ * `ImageData` 的 32 位视图，再用 `drawImage` 一次性放大——而不是逐像素 `fillRect`。
  */
 export class Screen {
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  pixelSize = 2;
-  width = 256;
-  height = 240;
+  readonly canvas: HTMLCanvasElement;
+  readonly width = 256;
+  readonly height = 240;
 
-  constructor(container: HTMLElement) {
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly scale: number;
+  private readonly buffer: HTMLCanvasElement;
+  private readonly bufferCtx: CanvasRenderingContext2D;
+  private readonly imageData: ImageData;
+  private readonly pixels: Uint32Array;
+
+  constructor(container: HTMLElement, scale = 3) {
+    this.scale = scale;
+
     this.canvas = document.createElement("canvas");
-    this.ctx = this.canvas.getContext("2d")!;
-    this.canvas.width = this.width * this.pixelSize;
-    this.canvas.height = this.height * this.pixelSize;
+    this.canvas.className = "screen";
+    this.canvas.width = this.width * scale;
+    this.canvas.height = this.height * scale;
+    this.canvas.style.width = `${this.width * scale}px`;
+    this.canvas.style.height = `${this.height * scale}px`;
+
+    const ctx = this.canvas.getContext("2d");
+    if (!ctx) throw new Error("无法获取 2D 绘图上下文");
+    this.ctx = ctx;
+    this.ctx.imageSmoothingEnabled = false;
+
+    // 离屏的 1:1 画布，putImageData 之后整体放大
+    this.buffer = document.createElement("canvas");
+    this.buffer.width = this.width;
+    this.buffer.height = this.height;
+
+    const bufferCtx = this.buffer.getContext("2d");
+    if (!bufferCtx) throw new Error("无法获取离屏 2D 绘图上下文");
+    this.bufferCtx = bufferCtx;
+
+    this.imageData = bufferCtx.createImageData(this.width, this.height);
+    this.pixels = new Uint32Array(this.imageData.data.buffer);
+
     container.appendChild(this.canvas);
   }
 
-  /** 接受 256×240 的像素缓冲（PPU 帧缓冲为 Uint32Array）。 */
-  render(pixels: ArrayLike<number>) {
-    // 渲染像素到Canvas
-    for (let y = 0; y < this.height; y++) {
-      for (let x = 0; x < this.width; x++) {
-        const pixel = pixels[y * this.width + x];
-        this.ctx.fillStyle = `rgb(${pixel * 255}, ${pixel * 255}, ${pixel * 255})`;
-        this.ctx.fillRect(x * this.pixelSize, y * this.pixelSize, this.pixelSize, this.pixelSize);
-      }
-    }
+  render(frameBuffer: Uint32Array) {
+    this.pixels.set(frameBuffer);
+    this.bufferCtx.putImageData(this.imageData, 0, 0);
+
+    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.drawImage(this.buffer, 0, 0, this.width * this.scale, this.height * this.scale);
   }
 }

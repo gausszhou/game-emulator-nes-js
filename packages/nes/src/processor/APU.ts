@@ -34,6 +34,16 @@ export class APU {
     this.cycles += cpuCycles;
   }
 
+  /** $4015 状态读取。TODO(M4)：返回各声道长度计数器状态。 */
+  readStatus(): number {
+    return 0;
+  }
+
+  /** $4000-$4013 / $4015 / $4017 写入。TODO(M4)。 */
+  writeRegister(_address: number, _value: number): void {
+    // 未实现
+  }
+
   generateSamples(count: number) {
     const samples = new Float32Array(count);
     for (let i = 0; i < count; i++) {

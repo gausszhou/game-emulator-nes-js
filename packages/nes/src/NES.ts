@@ -1,8 +1,13 @@
+import { Bus } from "./Bus";
 import { Cartridge } from "./device/Cartridge";
 import { Controller } from "./device/Controller";
+import { Mapper } from "./device/Mapper";
 import { APU } from "./processor/APU";
 import { CPU } from "./processor/CPU";
 import { PPU } from "./processor/PPU";
+
+/** NTSC 下每帧的 CPU 周期数。 */
+const CYCLES_PER_FRAME = 29780;
 
 /**
  * NES 顶层编排：驱动 CPU/PPU/APU 同步运行。
@@ -11,49 +16,56 @@ import { PPU } from "./processor/PPU";
  * 屏幕绘制、键盘输入与音频输出均由宿主应用（apps/web）负责。
  */
 export class NES {
-  cpu: CPU;
-  ppu: PPU;
-  apu: APU;
+  readonly bus: Bus;
+  readonly cpu: CPU;
+  readonly ppu: PPU;
+  readonly apu: APU;
   cartridge: Cartridge | null = null;
   controllers: Controller[] = [];
   cycles = 0;
 
   constructor() {
-    this.cpu = new CPU();
     this.ppu = new PPU();
     this.apu = new APU();
-    this.cartridge = null;
     this.controllers = [new Controller(), new Controller()];
+    this.bus = new Bus(this.ppu, this.apu, this.controllers);
+    this.cpu = new CPU(this.bus);
+    this.bus.connectCPU(this.cpu);
+    this.cartridge = null;
     this.cycles = 0;
   }
 
   loadROM(data: Uint8Array) {
-    this.cartridge = new Cartridge(data);
-    this.cpu.loadROM(data);
+    const cartridge = new Cartridge(data);
+    const mapper = Mapper.create(cartridge);
+
+    this.cartridge = cartridge;
+    this.bus.loadCartridge(cartridge, mapper);
+    this.ppu.loadCartridge(cartridge, mapper);
+    this.cpu.reset();
+    this.cycles = 0;
   }
 
-  /** 当前帧的像素缓冲：256×240，每像素 0xRRGGBB。 */
+  /** 当前帧的像素缓冲：256×240，小端 RGBA，可直接交给 ImageData。 */
   get frameBuffer(): Uint32Array {
     return this.ppu.getFrameBuffer();
   }
 
+  /** 跑一帧：CPU 与 PPU 按 1:3 推进，APU 跟随 CPU 周期。 */
   runFrame() {
-    // 每帧执行约29780个CPU周期
-    const cyclesPerFrame = 29780;
+    while (this.cycles < CYCLES_PER_FRAME) {
+      if (this.ppu.takeNmi()) this.cpu.nmi();
 
-    while (this.cycles < cyclesPerFrame) {
-      const cpuCycles = this.cpu.execute();
+      const cpuCycles = this.cpu.step();
       this.cycles += cpuCycles;
 
-      // 每3个CPU周期 = 1个PPU周期
       for (let i = 0; i < cpuCycles * 3; i++) {
-        this.ppu.tick();
+        this.ppu.step();
       }
 
       this.apu.tick(cpuCycles);
     }
 
-    this.cycles -= cyclesPerFrame;
-    this.ppu.render();
+    this.cycles -= CYCLES_PER_FRAME;
   }
 }
