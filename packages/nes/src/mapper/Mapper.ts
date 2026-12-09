@@ -37,6 +37,11 @@ export abstract class Mapper {
     // 默认无 CHR RAM
   }
 
+  /** Mapper 是否正在向 CPU 请求 IRQ（MMC3 用）。 */
+  get irqPending(): boolean {
+    return false;
+  }
+
   /** PPU 取图（含精灵）时的地址通知，MMC3 用它计 A12 上升沿。 */
   notifyPpuAddress(_address: number): void {
     // 默认不关心

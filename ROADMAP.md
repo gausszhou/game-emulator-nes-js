@@ -131,14 +131,14 @@
 
 ---
 
-## 阶段 5：Mapper 与兼容性
+## 阶段 5：Mapper 与兼容性（Mapper 部分已完成）
 
 目标：覆盖常见卡带类型，提升 ROM 兼容率。
 
-- [ ] Mapper 001（MMC1） · P1
+- [x] Mapper 001（MMC1）：5 位串行口、PRG 模式 0-3、CHR 4/8 KB 模式、运行时镜像切换 · P1
 - [x] Mapper 002（UxROM）：`$C000` 固定最后一块，低段可切，CHR RAM · P1
 - [x] Mapper 003（CNROM）：PRG 固定，CHR 8 KB 分块切换 · P1
-- [ ] Mapper 004（MMC3，含 IRQ） · P2
+- [x] Mapper 004（MMC3，含扫描线 IRQ）：8 个 bank 寄存器、PRG/CHR 双模式、IRQ latch/使能/应答 · P2
 - [ ] 电池存档（SRAM + localStorage） · P2
 - [ ] 常见 mapper 兼容性测试清单 · P2
 

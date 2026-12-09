@@ -57,6 +57,7 @@ export class NES {
     while (this.cycles < CYCLES_PER_FRAME) {
       if (this.ppu.takeNmi()) this.cpu.nmi();
       if (this.apu.irqPending) this.cpu.irq();
+      if (this.bus.mapper?.irqPending) this.cpu.irq();
 
       const cpuCycles = this.cpu.step();
       this.cycles += cpuCycles;

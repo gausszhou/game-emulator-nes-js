@@ -83,7 +83,7 @@ describe("Bus / CPU 内存映射", () => {
   });
 
   it("遇到暂不支持的 mapper 会明确报错", () => {
-    const cartridge = new Cartridge(buildRom({ flags6: 0x40 })); // mapper 4
+    const cartridge = new Cartridge(buildRom({ flags6: 0x90 })); // mapper 9（MMC2，未实现）
     expect(() => createMapper(cartridge)).toThrow(/暂不支持/);
   });
 });
