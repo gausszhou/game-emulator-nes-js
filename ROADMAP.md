@@ -136,8 +136,8 @@
 目标：覆盖常见卡带类型，提升 ROM 兼容率。
 
 - [ ] Mapper 001（MMC1） · P1
-- [ ] Mapper 002（UxROM） · P1
-- [ ] Mapper 003（CNROM） · P1
+- [x] Mapper 002（UxROM）：`$C000` 固定最后一块，低段可切，CHR RAM · P1
+- [x] Mapper 003（CNROM）：PRG 固定，CHR 8 KB 分块切换 · P1
 - [ ] Mapper 004（MMC3，含 IRQ） · P2
 - [ ] 电池存档（SRAM + localStorage） · P2
 - [ ] 常见 mapper 兼容性测试清单 · P2

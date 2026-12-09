@@ -1,6 +1,6 @@
 import type { Bus } from "../Bus";
 import type { Cartridge } from "../device/Cartridge";
-import type { Mapper } from "../device/Mapper";
+import type { Mapper } from "../mapper/Mapper";
 import { PALETTE } from "../Palette";
 
 /**

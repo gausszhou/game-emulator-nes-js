@@ -1,6 +1,6 @@
 import type { Cartridge } from "./device/Cartridge";
 import type { Controller } from "./device/Controller";
-import type { Mapper } from "./device/Mapper";
+import type { Mapper } from "./mapper/Mapper";
 import type { APU } from "./processor/APU";
 import type { CPU } from "./processor/CPU";
 import type { PPU } from "./processor/PPU";

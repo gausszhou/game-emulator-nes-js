@@ -44,6 +44,10 @@
 - APU 采样输出：按 CPU 周期生成、pulse/TND 混音公式、16K 采样环形缓冲与 `drainSamples()`
 - 浏览器音频：AudioWorklet 环形缓冲播放，采样率对齐 `AudioContext`，无需重采样；界面带声音开关
 - APU 测试 14 条 + 音高端到端验证（合成 ROM 编程 440Hz，从采样实测 440.4Hz）
+- Mapper 002（UxROM）：低 16 KB 可切、高 16 KB 固定末块、8 KB CHR RAM
+- Mapper 003（CNROM）：PRG 固定、CHR 按 8 KB 切换
+- Mapper 目录拆分：基类 `mapper/Mapper.ts` + 工厂 `mapper/factory.ts` + 每个 mapper 一个文件
+- Mapper 单元测试 14 条（造多块合成 ROM，逐字节验证 bank 切换）
 
 ### Changed 变更
 
@@ -61,6 +65,8 @@
 - 预渲染扫描线清 `$E0`（VBlank / sprite 0 hit / 精灵溢出）
 - `Player` 每帧把 APU 采样交给音频链路；没有音频设备时也照常取走，避免缓冲堆满
 - AudioWorklet 源码改用 `?raw` + Blob URL 加载（Vite 不会打包 `new URL("./x.ts", import.meta.url)` 指向的文件）
+- Mapper 工厂从基类里拆出来：基类再 import 子类会造成 ESM 循环依赖（运行时 TDZ 报错）
+- `Cartridge.mirroring` 改为可写，为 MMC1 / MMC3 的运行时镜像切换做准备
 - `Controller.read()` 移除 `% 8` 回卷，按硬件在 8 位后恒返回 1
 - `bindKeyboard()` 改为「控制器数组 + 映射表数组」，默认同时接 1P/2P
 - `apps/web` 启动后不再只画一帧：加载 ROM 后自动进入帧循环
