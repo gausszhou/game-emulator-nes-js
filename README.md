@@ -5,6 +5,8 @@
 **在线试用**：<https://gausszhou.github.io/game-emulator-nes-js/>
 拖入自己的 `.nes` ROM 即可玩（本仓库不附带任何 ROM）。
 
+![NES 模拟器界面](docs/screenshot-running.png)
+
 > 当前进度：M1–M5 已完成——CPU 全指令（nestest 全量 8991 条逐行一致）、
 > 精灵与滚动、APU 音频、Mapper 0/1/2/3/4、电池存档；正在做 M6 体验与工程化。
 > 进度见 [ROADMAP.md](./ROADMAP.md)，兼容性见 [COMPATIBILITY.md](./COMPATIBILITY.md)，

@@ -1,13 +1,65 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>NES Emulator</title>
+    <meta name="theme-color" content="#17171a" />
+    <title>8-BIT 模拟器 · NES</title>
   </head>
   <body>
-    <div id="app"></div>
+    <main id="app">
+      <!-- 电视外壳：屏幕 + 机身铭牌 -->
+      <section class="tv" aria-label="显示设备">
+        <div class="tv__bezel">
+          <div class="tv__screen">
+            <!-- canvas 由 Screen 插入到最前面，保证下面的覆层压在画面之上 -->
+            <div class="crt" aria-hidden="true"></div>
+            <div class="tv__idle" data-idle>
+              <p class="tv__idle-title" data-idle-title>INSERT CARTRIDGE</p>
+              <p class="tv__idle-hint" data-idle-hint>拖入 .nes 文件，或点击下方卡带槽</p>
+            </div>
+          </div>
+
+          <div class="tv__strip">
+            <span class="led" data-led aria-live="polite"></span>
+            <span class="tv__brand">8-BIT ENTERTAINMENT SYSTEM</span>
+            <span class="tv__model">AV-02</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 主机面板：卡带槽 + 按键 -->
+      <section class="deck" aria-label="主机面板">
+        <label class="slot" for="picker" data-slot>
+          <span class="slot__lip" aria-hidden="true"></span>
+          <span class="slot__title">CARTRIDGE SLOT</span>
+          <span class="slot__hint">点击选择 / 拖放 .nes</span>
+        </label>
+
+        <div class="deck__panel">
+          <div class="deck__buttons">
+            <button class="btn btn--power" type="button" data-power>POWER</button>
+            <button class="btn" type="button" data-reset disabled>RESET</button>
+            <label class="btn btn--toggle">
+              <input type="checkbox" data-sound checked />
+              <span>SOUND</span>
+            </label>
+          </div>
+
+          <div class="cart-label" data-label>
+            <span class="cart-label__tag">CARTRIDGE</span>
+            <span class="cart-label__name" data-label-name>NO CARTRIDGE</span>
+          </div>
+        </div>
+      </section>
+
+      <p class="status" data-status role="status">等待插入卡带</p>
+      <p class="keys">↑ ↓ ← → 移动 · Z A · X B · Enter START · Shift SELECT</p>
+
+      <input id="picker" class="picker" type="file" accept=".nes" />
+    </main>
+
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

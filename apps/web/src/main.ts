@@ -1,105 +1,174 @@
 import "./style.css";
 import { NES } from "@gausszhou/nes";
 import { Audio } from "./audio";
-import { loadBattery, saveBattery } from "./save-store";
 import { bindKeyboard } from "./input";
 import { Player } from "./player";
 import { Screen } from "./screen";
+import { loadBattery, saveBattery } from "./save-store";
 
-const $app = document.getElementById("app");
-
-if ($app) {
-  const nes = new NES();
-  const screen = new Screen($app);
-  const audio = new Audio();
-  const player = new Player(nes, screen, audio);
-
-  bindKeyboard(nes.controllers);
-
-  const status = document.createElement("p");
-  status.className = "status";
-  status.textContent = "选择一个 .nes ROM，或把文件拖进窗口";
-
-  const picker = document.createElement("input");
-  picker.type = "file";
-  picker.accept = ".nes";
-  picker.className = "picker";
-
-  const soundLabel = document.createElement("label");
-  soundLabel.className = "sound";
-  const soundToggle = document.createElement("input");
-  soundToggle.type = "checkbox";
-  soundToggle.checked = true;
-  soundToggle.addEventListener("change", () => {
-    audio.muted = !soundToggle.checked;
-  });
-  soundLabel.append(soundToggle, document.createTextNode(" 声音"));
-
-  $app.append(picker, soundLabel, status);
-
-  /**
-   * 启动音频链路。浏览器要求音频在用户手势里启动，
-   * 因此这里既在加载 ROM 时调用，也挂在首次点击/按键上兜底。
-   */
-  const startAudio = async () => {
-    const rate = await audio.start();
-    if (rate !== null) nes.apu.sampleRate = rate;
-  };
-
-  window.addEventListener("pointerdown", () => void startAudio(), { once: true });
-  window.addEventListener("keydown", () => void startAudio(), { once: true });
-
-  /** 当前 ROM 的存档标识；带电池的卡带按它定期写回 localStorage。 */
-  let saveTarget: { name: string; size: number } | null = null;
-  let saveTimer = 0;
-
-  const persistBattery = () => {
-    if (!saveTarget) return;
-    const data = nes.getBatteryData();
-    if (data) saveBattery(localStorage, saveTarget.name, saveTarget.size, data);
-  };
-
-  const load = async (file: File) => {
-    try {
-      const data = new Uint8Array(await file.arrayBuffer());
-      nes.loadROM(data);
-
-      saveTarget = { name: file.name, size: data.byteLength };
-      const battery = loadBattery(localStorage, file.name, data.byteLength);
-      if (battery) nes.setBatteryData(battery);
-
-      window.clearInterval(saveTimer);
-      if (nes.getBatteryData()) {
-        saveTimer = window.setInterval(persistBattery, 2000);
-      }
-
-      status.textContent = `${file.name} · ${(data.byteLength / 1024).toFixed(1)} KB`;
-      status.classList.remove("error");
-
-      // 先把画面跑起来：浏览器在没有用户手势时会让 AudioContext.resume() 一直挂着，
-      // 若在这里 await，游戏就永远启动不了。音频追上来之后再把采样率对齐。
-      player.start();
-      void startAudio();
-    } catch (error) {
-      status.textContent = `无法加载：${error instanceof Error ? error.message : String(error)}`;
-      status.classList.add("error");
-    }
-  };
-
-  picker.addEventListener("change", () => {
-    const file = picker.files?.[0];
-    if (file) void load(file);
-  });
-
-  window.addEventListener("pagehide", persistBattery);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") persistBattery();
-  });
-
-  window.addEventListener("dragover", (event) => event.preventDefault());
-  window.addEventListener("drop", (event) => {
-    event.preventDefault();
-    const file = event.dataTransfer?.files[0];
-    if (file) void load(file);
-  });
+function requireElement<T extends Element>(selector: string): T {
+  const element = document.querySelector<T>(selector);
+  if (!element) throw new Error(`缺少元素：${selector}`);
+  return element;
 }
+
+const nes = new NES();
+const audio = new Audio();
+const screen = new Screen(requireElement(".tv__screen"));
+const player = new Player(nes, screen, audio);
+
+bindKeyboard(nes.controllers);
+
+const led = requireElement("[data-led]");
+const idle = requireElement<HTMLElement>("[data-idle]");
+const idleTitle = requireElement("[data-idle-title]");
+const idleHint = requireElement("[data-idle-hint]");
+const slot = requireElement("[data-slot]");
+const powerButton = requireElement<HTMLButtonElement>("[data-power]");
+const resetButton = requireElement<HTMLButtonElement>("[data-reset]");
+const soundInput = requireElement<HTMLInputElement>("[data-sound]");
+const labelName = requireElement<HTMLElement>("[data-label-name]");
+const statusLine = requireElement("[data-status]");
+const picker = requireElement<HTMLInputElement>("#picker");
+
+interface Cartridge {
+  name: string;
+  bytes: Uint8Array;
+}
+
+let cartridge: Cartridge | null = null;
+let powered = false;
+let saveTimer = 0;
+
+function setStatus(text: string, isError = false) {
+  statusLine.textContent = text;
+  statusLine.classList.toggle("error", isError);
+}
+
+function persistBattery() {
+  if (!cartridge) return;
+  const data = nes.getBatteryData();
+  if (data) saveBattery(localStorage, cartridge.name, cartridge.bytes.byteLength, data);
+}
+
+/** 根据「有没有卡带 / 有没有开机」同步整块界面。 */
+function syncUi() {
+  led.classList.toggle("is-on", powered);
+  resetButton.disabled = cartridge === null;
+
+  idle.hidden = powered;
+  if (!powered) {
+    idleTitle.textContent = cartridge ? "NO SIGNAL" : "INSERT CARTRIDGE";
+    idleHint.textContent = cartridge ? "按 POWER 开机" : "拖入 .nes 文件，或点击下方卡带槽";
+  }
+
+  labelName.textContent = cartridge ? cartridge.name : "NO CARTRIDGE";
+  labelName.title = cartridge?.name ?? "";
+
+  if (!cartridge) {
+    setStatus("等待插入卡带");
+  } else if (!powered) {
+    setStatus("已关机 · 按 POWER 开机");
+  } else {
+    setStatus(`${cartridge.name} · ${(cartridge.bytes.byteLength / 1024).toFixed(1)} KB`);
+  }
+}
+
+/** 装载卡带：复位模拟器并（可选）恢复电池存档。 */
+function boot(bytes: Uint8Array, battery: Uint8Array | null) {
+  nes.loadROM(bytes);
+  if (battery) nes.setBatteryData(battery);
+
+  window.clearInterval(saveTimer);
+  if (nes.getBatteryData()) {
+    saveTimer = window.setInterval(persistBattery, 2000);
+  }
+}
+
+function powerOn() {
+  if (!cartridge) {
+    setStatus("还没插卡带，先放入一个 .nes 文件", true);
+    return;
+  }
+
+  player.start();
+  powered = true;
+  syncUi();
+  void startAudio();
+}
+
+function powerOff() {
+  player.stop();
+  screen.clear();
+  powered = false;
+  syncUi();
+}
+
+async function insert(file: File) {
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    cartridge = { name: file.name, bytes };
+
+    const battery = loadBattery(localStorage, file.name, bytes.byteLength);
+    boot(bytes, battery);
+    powerOn();
+  } catch (error) {
+    setStatus(`无法加载：${error instanceof Error ? error.message : String(error)}`, true);
+  }
+}
+
+/** 音频在用户手势里才能真正启动，启动成功后把 APU 采样率对齐。 */
+async function startAudio() {
+  const rate = await audio.start();
+  if (rate !== null) nes.apu.sampleRate = rate;
+}
+
+powerButton.addEventListener("click", () => {
+  if (powered) powerOff();
+  else powerOn();
+});
+
+resetButton.addEventListener("click", () => {
+  if (!cartridge) return;
+
+  const battery = nes.getBatteryData(); // 软复位保留 SRAM 内容
+  player.stop();
+  boot(cartridge.bytes, battery);
+  powerOn();
+});
+
+soundInput.addEventListener("change", () => {
+  audio.muted = !soundInput.checked;
+});
+
+picker.addEventListener("change", () => {
+  const file = picker.files?.[0];
+  if (file) void insert(file);
+});
+
+// 拖放：整个窗口都能接，但高亮只给卡带槽
+window.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  slot.classList.add("is-dragover");
+});
+
+window.addEventListener("dragleave", (event) => {
+  if (event.relatedTarget === null) slot.classList.remove("is-dragover");
+});
+
+window.addEventListener("drop", (event) => {
+  event.preventDefault();
+  slot.classList.remove("is-dragover");
+
+  const file = event.dataTransfer?.files[0];
+  if (file) void insert(file);
+});
+
+window.addEventListener("pointerdown", () => void startAudio(), { once: true });
+window.addEventListener("keydown", () => void startAudio(), { once: true });
+window.addEventListener("pagehide", persistBattery);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") persistBattery();
+});
+
+syncUi();

@@ -57,6 +57,16 @@
 - GitHub Pages 自动部署：`.github/workflows/deploy.yml`（push main 触发，构建 → 上传 → 部署）
 - `vite build --mode pages`：资源路径带上 `/game-emulator-nes-js/` 前缀，本地开发仍用根路径
 
+### 变更
+
+- Web 界面重做成 8-BIT 主机外壳：电视外壳（CRT 扫描线、暗角、弧面）、
+  主机面板（卡带槽、POWER / RESET / SOUND 按键、卡带标签贴纸、电源指示灯）
+- 状态机：待机（INSERT CARTRIDGE）→ 插卡运行 → 关机（NO SIGNAL）→ 复位；
+  POWER 关机再开保留游戏进度，RESET 软复位但保留 SRAM
+- 外壳标记移到 `index.html`，`main.ts` 只负责接线与状态同步
+- `Screen` 把 canvas 插到容器最前面（扫描线覆层要压在画面之上），并新增 `clear()`
+- 布局随视口高度自适应，矮窗口自动收起次要文字，尽量避免出滚动条
+
 ### 修复
 
 - 画布改成随窗口自适应（宽度取容器宽度与 72vh 的较小值）：此前固定 768×720，
