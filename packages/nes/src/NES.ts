@@ -6,6 +6,9 @@ import { APU } from "./processor/APU";
 import { CPU } from "./processor/CPU";
 import { PPU } from "./processor/PPU";
 
+/** NTSC 下每帧的 CPU 周期数。 */
+const CYCLES_PER_FRAME = 29780;
+
 /**
  * NES 顶层编排：驱动 CPU/PPU/APU 同步运行。
  *
@@ -39,31 +42,30 @@ export class NES {
     this.cartridge = cartridge;
     this.bus.loadCartridge(cartridge, mapper);
     this.ppu.loadCartridge(cartridge, mapper);
+    this.cpu.reset();
     this.cycles = 0;
   }
 
-  /** 当前帧的像素缓冲：256×240，每像素 0xRRGGBB。 */
+  /** 当前帧的像素缓冲：256×240，小端 RGBA，可直接交给 ImageData。 */
   get frameBuffer(): Uint32Array {
     return this.ppu.getFrameBuffer();
   }
 
+  /** 跑一帧：CPU 与 PPU 按 1:3 推进，APU 跟随 CPU 周期。 */
   runFrame() {
-    // 每帧执行约29780个CPU周期
-    const cyclesPerFrame = 29780;
+    while (this.cycles < CYCLES_PER_FRAME) {
+      if (this.ppu.takeNmi()) this.cpu.nmi();
 
-    while (this.cycles < cyclesPerFrame) {
-      const cpuCycles = this.cpu.execute();
+      const cpuCycles = this.cpu.step();
       this.cycles += cpuCycles;
 
-      // 每3个CPU周期 = 1个PPU周期
       for (let i = 0; i < cpuCycles * 3; i++) {
-        this.ppu.tick();
+        this.ppu.step();
       }
 
       this.apu.tick(cpuCycles);
     }
 
-    this.cycles -= cyclesPerFrame;
-    this.ppu.render();
+    this.cycles -= CYCLES_PER_FRAME;
   }
 }
