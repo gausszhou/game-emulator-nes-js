@@ -208,6 +208,7 @@ export class PPU {
         // 只有渲染开启时 PPU 才会推进 v，否则会踩坏 CPU 正在使用的 PPUADDR
         if (dot === 0) {
           this.renderScanline(scanline);
+          this.mapper?.tickScanline();
         } else if (dot === 256) {
           this.incrementScrollY();
         } else if (dot === 257) {

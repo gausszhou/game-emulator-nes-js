@@ -47,7 +47,10 @@
 - Mapper 002（UxROM）：低 16 KB 可切、高 16 KB 固定末块、8 KB CHR RAM
 - Mapper 003（CNROM）：PRG 固定、CHR 按 8 KB 切换
 - Mapper 目录拆分：基类 `mapper/Mapper.ts` + 工厂 `mapper/factory.ts` + 每个 mapper 一个文件
-- Mapper 单元测试 14 条（造多块合成 ROM，逐字节验证 bank 切换）
+- Mapper 001（MMC1）：5 位串行口、PRG 模式 0-3、CHR 4/8 KB 模式、控制寄存器驱动镜像方式
+- Mapper 004（MMC3）：8 个 bank 寄存器、PRG 模式 0/1、CHR 模式 0/1（1 KB / 2 KB 窗口）、扫描线 IRQ（latch / 使能 / 应答）
+- Mapper 单元测试 28 条（造多块合成 ROM，逐字节验证 bank 切换与 IRQ）
+- MMC3 IRQ 端到端测试：程序计数 IRQ 次数，验证 PPU → Mapper → CPU 整条链路
 
 ### Changed 变更
 
@@ -67,6 +70,8 @@
 - AudioWorklet 源码改用 `?raw` + Blob URL 加载（Vite 不会打包 `new URL("./x.ts", import.meta.url)` 指向的文件）
 - Mapper 工厂从基类里拆出来：基类再 import 子类会造成 ESM 循环依赖（运行时 TDZ 报错）
 - `Cartridge.mirroring` 改为可写，为 MMC1 / MMC3 的运行时镜像切换做准备
+- `Mapper` 新增 `irqPending` 与 `tickScanline()` 钩子；`NES` 每步检查 Mapper 的 IRQ 并转发给 CPU
+- `PPU` 每渲染完一条可见扫描线调用 `mapper.tickScanline()`，供 MMC3 推进 IRQ 计数器
 - `Controller.read()` 移除 `% 8` 回卷，按硬件在 8 位后恒返回 1
 - `bindKeyboard()` 改为「控制器数组 + 映射表数组」，默认同时接 1P/2P
 - `apps/web` 启动后不再只画一帧：加载 ROM 后自动进入帧循环
