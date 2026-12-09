@@ -1,4 +1,4 @@
-# game-emulator-nes-js
+# NES Emulator (TypeScript)
 
 用 TypeScript + Vite 从零手写的 NES（红白机 / Famicom）模拟器，组织为 pnpm workspace。
 
