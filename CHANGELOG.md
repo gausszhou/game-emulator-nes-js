@@ -54,6 +54,8 @@
 - 电池存档：`NES.getBatteryData()` / `setBatteryData()` 导出与恢复 PRG RAM 快照
 - Web 端存档持久化：按 ROM 名 + 大小存进 localStorage，每 2 秒与页面隐藏时写回
 - `COMPATIBILITY.md`：支持的 Mapper 矩阵、已知差异与自测清单
+- GitHub Pages 自动部署：`.github/workflows/deploy.yml`（push main 触发，构建 → 上传 → 部署）
+- `vite build --mode pages`：资源路径带上 `/game-emulator-nes-js/` 前缀，本地开发仍用根路径
 - 测试纳入 `apps/*/test`（vitest include 扩展），新增电池存档 4 条 + 持久化 7 条
 
 ### Changed 变更
