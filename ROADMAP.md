@@ -153,7 +153,7 @@
 - [ ] 移动端触屏手柄 · P2
 - [x] 自动化测试（CPU/PPU/APU/Mapper 单测 + 集成测试，126 条） · P1
 - [x] CI：类型检查 + 构建 + 测试 · P1
-- [ ] 打包发布静态站点 · P2
+- [x] 打包发布静态站点：GitHub Pages + GitHub Actions 自动部署（<https://gausszhou.github.io/game-emulator-nes-js/>） · P2
 
 ---
 
