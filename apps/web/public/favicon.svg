@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="NES Emulator">
+  <defs>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a8272b" />
+      <stop offset="1" stop-color="#6f1316" />
+    </linearGradient>
+    <linearGradient id="cart" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf7ec" />
+      <stop offset="1" stop-color="#ddd4bf" />
+    </linearGradient>
+    <linearGradient id="label" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7e7b4" />
+      <stop offset="1" stop-color="#d6b657" />
+    </linearGradient>
+  </defs>
+
+  <!-- 底板：红白机的深红 -->
+  <rect width="32" height="32" rx="7" fill="url(#shell)" />
+
+  <!-- 卡带外壳：尽量占满，小尺寸下才认得出来 -->
+  <rect x="6.5" y="3.5" width="19" height="25" rx="2.5" fill="url(#cart)" />
+
+  <!-- 顶部插槽缺口 -->
+  <path d="M10.5 3.5h11v2.2h-11z" fill="#b9b09c" opacity="0.55" />
+
+  <!-- 金色标签贴纸 -->
+  <rect x="9.5" y="8.6" width="13" height="9" rx="1" fill="url(#label)" />
+  <rect x="9.5" y="8.6" width="13" height="2.2" rx="1" fill="#8d1b1f" />
+
+  <!-- 底部防滑竖纹 -->
+  <g fill="#b3a992">
+    <rect x="9.8" y="20.4" width="1.8" height="5.4" rx="0.9" />
+    <rect x="12.7" y="20.4" width="1.8" height="5.4" rx="0.9" />
+    <rect x="15.6" y="20.4" width="1.8" height="5.4" rx="0.9" />
+    <rect x="18.5" y="20.4" width="1.8" height="5.4" rx="0.9" />
+  </g>
+</svg>
