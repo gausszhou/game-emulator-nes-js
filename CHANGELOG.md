@@ -26,6 +26,13 @@
 - `Mapper` 抽象与 NROM（Mapper 000）实现：16KB/32KB PRG 窗口、CHR 读写
 - `Bus`：CPU 内存映射（2KB RAM 四次镜像、PPU/APU/手柄寄存器、PRG RAM、PRG ROM 窗口）
 - 卡带/总线单元测试（19 条，合计 22 条）
+- CPU 完整实现：151 条官方操作码、全部寻址模式、精确周期（跨页/分支/`JMP ($xxFF)` 缺陷）、NMI/IRQ/BRK
+- PPU 渲染管线：`$2000-$2007` 寄存器、VRAM 地址锁存、loopy 滚动、背景逐行渲染、VBlank/NMI、OAM DMA
+- `Palette.ts`：64 色 2C02 调色板，小端 RGBA 打包，可直接写入 `ImageData`
+- 端到端测试：手写 6502 程序写 PPU 寄存器并把画面渲染到帧缓冲
+- 手柄移位读取测试、CPU 指令级单元测试
+- nestest 指令级比对测试（官方 5259 条，缺少 ROM 时整组 skip）
+- `Screen` 支持 `ImageData` 全帧提交；`Player` 改为时间累加器固定步长
 
 ### Changed 变更
 
@@ -37,10 +44,18 @@
 - 从 `.gitignore` 移除 `pnpm-lock.yaml`，改为提交锁文件
 - CPU 改为经 `Bus` 访问内存，移除自带的 64KB `memory` 与 `loadROM()`
 - `Controller` 新增 `writeStrobe()`；`PPU` / `APU` 增加寄存器入口占位，供总线分发
+- `CPU.execute()` 替换为 `step()`：执行一条指令并返回消耗周期，供 `NES.runFrame` 驱动
+- `PPU` 改为按点（dot）推进：262 扫描线 × 341 点，与 CPU 保持 1:3
+- `Controller.read()` 移除 `% 8` 回卷，按硬件在 8 位后恒返回 1
+- `bindKeyboard()` 改为「控制器数组 + 映射表数组」，默认同时接 1P/2P
+- `apps/web` 启动后不再只画一帧：加载 ROM 后自动进入帧循环
 
 ### Fixed 修复
 
 - 修复 `tsc` 报出的 6 处未使用变量/参数，`pnpm build` 恢复可用
+- 修复立即数寻址把操作数的值当成地址、导致 LDA/ADC/CMP 等读错内存的问题
+- 修复渲染关闭时 PPU 仍更新滚动寄存器 `v`、踩坏 CPU 连续 VRAM 写入的问题（nestest 菜单错位的根因）
+- 修复背景渲染每个点循环 240 条扫描线、单帧约 2100 万次迭代的性能问题
 
 ## [0.0.0] - 2025-03-25
 

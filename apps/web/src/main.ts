@@ -13,6 +13,39 @@ if ($app) {
 
   bindKeyboard(nes.controllers);
 
-  // 先画一帧占位画面；ROM 加载与 start() 在 M1 接入。
-  player.draw();
+  const status = document.createElement("p");
+  status.className = "status";
+  status.textContent = "选择一个 .nes ROM，或把文件拖进窗口";
+
+  const picker = document.createElement("input");
+  picker.type = "file";
+  picker.accept = ".nes";
+  picker.className = "picker";
+
+  $app.append(picker, status);
+
+  const load = async (file: File) => {
+    try {
+      const data = new Uint8Array(await file.arrayBuffer());
+      nes.loadROM(data);
+      status.textContent = `${file.name} · ${(data.byteLength / 1024).toFixed(1)} KB`;
+      status.classList.remove("error");
+      player.start();
+    } catch (error) {
+      status.textContent = `无法加载：${error instanceof Error ? error.message : String(error)}`;
+      status.classList.add("error");
+    }
+  };
+
+  picker.addEventListener("change", () => {
+    const file = picker.files?.[0];
+    if (file) void load(file);
+  });
+
+  window.addEventListener("dragover", (event) => event.preventDefault());
+  window.addEventListener("drop", (event) => {
+    event.preventDefault();
+    const file = event.dataTransfer?.files[0];
+    if (file) void load(file);
+  });
 }
