@@ -26,11 +26,11 @@
 ```bash
 pnpm install
 
-pnpm dev         # 开发服务器（apps/web）
+pnpm dev         # 开发服务器（apps/web）→ http://localhost:8420
 pnpm typecheck   # 两个包的类型检查
 pnpm test        # 单元测试（Vitest）
 pnpm build       # core 类型产物 + web 静态站点
-pnpm preview     # 预览 web 构建产物
+pnpm preview     # 预览 web 构建产物（端口同为 8420）
 ```
 
 CPU 一致性测试需要 nestest ROM 与参考日志（不进仓库）：
