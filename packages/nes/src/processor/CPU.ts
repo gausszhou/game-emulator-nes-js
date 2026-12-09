@@ -95,6 +95,24 @@ const OP = {
   TXA: 54,
   TXS: 55,
   TYA: 56,
+
+  // ---- 非法/未定义操作码（nestest 覆盖的那一批）----
+  /** 读操作数同时写入 A 与 X。 */
+  LAX: 57,
+  /** 写入 A & X。 */
+  SAX: 58,
+  /** 内存减一后再与 A 比较。 */
+  DCP: 59,
+  /** 内存加一后再做 SBC。 */
+  ISB: 60,
+  /** 内存左移后与 A 做 OR。 */
+  SLO: 61,
+  /** 内存带进位左移后与 A 做 AND。 */
+  RLA: 62,
+  /** 内存右移后与 A 做 XOR。 */
+  SRE: 63,
+  /** 内存带进位右移后再做 ADC。 */
+  RRA: 64,
 } as const;
 
 type Operation = (typeof OP)[keyof typeof OP];
@@ -325,6 +343,93 @@ add(0xfa, OP.NOP, MODE.IMP, 2);
 add(0xfc, OP.NOP, MODE.ABX, 4, true);
 add(0xfd, OP.SBC, MODE.ABX, 4, true);
 add(0xfe, OP.INC, MODE.ABX, 7);
+
+// ---- 非法/未定义操作码 ----
+//
+// 这一批是 nestest 后半段实际会执行的指令（日志里带 `*` 标记）。
+// 语义按社区整理的「稳定」行为实现；读改写类指令没有跨页惩罚，SAX 作为写指令同理。
+//
+// 仍未实现的（KIL/JAM、ARR、ALR、AXS、ANE、SHA/SHX/SHY/TAS 等）会落到
+// step() 的兜底分支，按 2 周期 NOP 处理。
+
+// SBC 的官方别名
+add(0xeb, OP.SBC, MODE.IMM, 2);
+
+// 剩余的 NOP 变体（隐含寻址，2 周期）
+add(0x3a, OP.NOP, MODE.IMP, 2);
+add(0x5a, OP.NOP, MODE.IMP, 2);
+add(0x7a, OP.NOP, MODE.IMP, 2);
+add(0xda, OP.NOP, MODE.IMP, 2);
+add(0xfa, OP.NOP, MODE.IMP, 2);
+
+// LAX ($A7/$AF/$B3/$B7/$BF/$A3/$AB)
+add(0xa7, OP.LAX, MODE.ZP, 3);
+add(0xaf, OP.LAX, MODE.ABS, 4);
+add(0xb3, OP.LAX, MODE.IZY, 5, true);
+add(0xb7, OP.LAX, MODE.ZPY, 4);
+add(0xbf, OP.LAX, MODE.ABY, 4, true);
+add(0xa3, OP.LAX, MODE.IZX, 6);
+add(0xab, OP.LAX, MODE.IMM, 2);
+
+// SAX ($87/$8F/$97/$83)
+add(0x87, OP.SAX, MODE.ZP, 3);
+add(0x8f, OP.SAX, MODE.ABS, 4);
+add(0x97, OP.SAX, MODE.ZPY, 4);
+add(0x83, OP.SAX, MODE.IZX, 6);
+
+// DCP ($C7/$CF/$D7/$DF/$DB/$C3/$D3)
+add(0xc7, OP.DCP, MODE.ZP, 5);
+add(0xcf, OP.DCP, MODE.ABS, 6);
+add(0xd7, OP.DCP, MODE.ZPX, 6);
+add(0xdf, OP.DCP, MODE.ABX, 7);
+add(0xdb, OP.DCP, MODE.ABY, 7);
+add(0xc3, OP.DCP, MODE.IZX, 8);
+add(0xd3, OP.DCP, MODE.IZY, 8);
+
+// ISB ($E7/$EF/$F7/$FF/$FB/$E3/$F3)
+add(0xe7, OP.ISB, MODE.ZP, 5);
+add(0xef, OP.ISB, MODE.ABS, 6);
+add(0xf7, OP.ISB, MODE.ZPX, 6);
+add(0xff, OP.ISB, MODE.ABX, 7);
+add(0xfb, OP.ISB, MODE.ABY, 7);
+add(0xe3, OP.ISB, MODE.IZX, 8);
+add(0xf3, OP.ISB, MODE.IZY, 8);
+
+// SLO ($07/$0F/$17/$1F/$1B/$03/$13)
+add(0x07, OP.SLO, MODE.ZP, 5);
+add(0x0f, OP.SLO, MODE.ABS, 6);
+add(0x17, OP.SLO, MODE.ZPX, 6);
+add(0x1f, OP.SLO, MODE.ABX, 7);
+add(0x1b, OP.SLO, MODE.ABY, 7);
+add(0x03, OP.SLO, MODE.IZX, 8);
+add(0x13, OP.SLO, MODE.IZY, 8);
+
+// RLA ($27/$2F/$37/$3F/$3B/$23/$33)
+add(0x27, OP.RLA, MODE.ZP, 5);
+add(0x2f, OP.RLA, MODE.ABS, 6);
+add(0x37, OP.RLA, MODE.ZPX, 6);
+add(0x3f, OP.RLA, MODE.ABX, 7);
+add(0x3b, OP.RLA, MODE.ABY, 7);
+add(0x23, OP.RLA, MODE.IZX, 8);
+add(0x33, OP.RLA, MODE.IZY, 8);
+
+// SRE ($47/$4F/$57/$5F/$5B/$43/$53)
+add(0x47, OP.SRE, MODE.ZP, 5);
+add(0x4f, OP.SRE, MODE.ABS, 6);
+add(0x57, OP.SRE, MODE.ZPX, 6);
+add(0x5f, OP.SRE, MODE.ABX, 7);
+add(0x5b, OP.SRE, MODE.ABY, 7);
+add(0x43, OP.SRE, MODE.IZX, 8);
+add(0x53, OP.SRE, MODE.IZY, 8);
+
+// RRA ($67/$6F/$77/$7F/$7B/$63/$73)
+add(0x67, OP.RRA, MODE.ZP, 5);
+add(0x6f, OP.RRA, MODE.ABS, 6);
+add(0x77, OP.RRA, MODE.ZPX, 6);
+add(0x7f, OP.RRA, MODE.ABX, 7);
+add(0x7b, OP.RRA, MODE.ABY, 7);
+add(0x63, OP.RRA, MODE.IZX, 8);
+add(0x73, OP.RRA, MODE.IZY, 8);
 
 export class CPU {
   // 寄存器
@@ -609,6 +714,65 @@ export class CPU {
         break;
       case OP.NOP:
         break;
+
+      // ---- 非法/未定义操作码 ----
+      case OP.LAX:
+        this.A = this.readByte(address);
+        this.X = this.A;
+        this.setZN(this.A);
+        break;
+      case OP.SAX:
+        this.writeByte(address, this.A & this.X);
+        break;
+      case OP.DCP: {
+        const value = (this.readByte(address) - 1) & 0xff;
+        this.writeByte(address, value);
+        this.compare(this.A, value);
+        break;
+      }
+      case OP.ISB: {
+        const value = (this.readByte(address) + 1) & 0xff;
+        this.writeByte(address, value);
+        this.adc(~value & 0xff);
+        break;
+      }
+      case OP.SLO: {
+        const value = this.readByte(address);
+        const shifted = (value << 1) & 0xff;
+        this.writeByte(address, shifted);
+        this.setFlag(FLAG_C, (value & 0x80) !== 0);
+        this.A |= shifted;
+        this.setZN(this.A);
+        break;
+      }
+      case OP.RLA: {
+        const value = this.readByte(address);
+        const carryIn = this.flag(FLAG_C) ? 1 : 0;
+        const rotated = ((value << 1) | carryIn) & 0xff;
+        this.writeByte(address, rotated);
+        this.setFlag(FLAG_C, (value & 0x80) !== 0);
+        this.A &= rotated;
+        this.setZN(this.A);
+        break;
+      }
+      case OP.SRE: {
+        const value = this.readByte(address);
+        const shifted = value >> 1;
+        this.writeByte(address, shifted);
+        this.setFlag(FLAG_C, (value & 0x01) !== 0);
+        this.A ^= shifted;
+        this.setZN(this.A);
+        break;
+      }
+      case OP.RRA: {
+        const value = this.readByte(address);
+        const carryIn = this.flag(FLAG_C) ? 0x80 : 0;
+        const rotated = (value >> 1) | carryIn;
+        this.writeByte(address, rotated);
+        this.setFlag(FLAG_C, (value & 0x01) !== 0);
+        this.adc(rotated);
+        break;
+      }
       default:
         break;
     }
