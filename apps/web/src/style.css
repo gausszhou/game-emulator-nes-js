@@ -46,3 +46,12 @@ body {
 .picker {
   font-size: 13px;
 }
+
+.sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.64);
+  user-select: none;
+}

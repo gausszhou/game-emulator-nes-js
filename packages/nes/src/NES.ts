@@ -43,6 +43,7 @@ export class NES {
     this.bus.loadCartridge(cartridge, mapper);
     this.ppu.loadCartridge(cartridge, mapper);
     this.cpu.reset();
+    this.apu.reset();
     this.cycles = 0;
   }
 
@@ -55,6 +56,7 @@ export class NES {
   runFrame() {
     while (this.cycles < CYCLES_PER_FRAME) {
       if (this.ppu.takeNmi()) this.cpu.nmi();
+      if (this.apu.irqPending) this.cpu.irq();
 
       const cpuCycles = this.cpu.step();
       this.cycles += cpuCycles;
