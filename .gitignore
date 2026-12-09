@@ -23,6 +23,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# 只提交 pnpm-lock.yaml；其他包管理器的锁文件一律忽略
 yarn.lock
-pnpm-lock.yaml
 package-lock.json
+
+# 本地临时资产（scripts/fetch-nestest.mjs 下载的 ROM / 日志）
+.tmp/

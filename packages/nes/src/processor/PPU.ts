@@ -37,11 +37,11 @@ export class PPU {
     this.renderSprites(scanline);
   }
 
-  renderBackground(scanline: number) {
+  renderBackground(_scanline: number) {
     // 背景渲染逻辑
   }
 
-  renderSprites(scanline: number) {
+  renderSprites(_scanline: number) {
     // 精灵渲染逻辑
   }
 

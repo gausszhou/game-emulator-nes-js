@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    /* 仅用于 emit：源码内部导入不带 .ts 后缀 */
+    "allowImportingTsExtensions": false
+  },
+  /* 只在发布构建时使用（package.json 的 publishConfig 指向 dist）。
+     产物为 ESM，相对导入不带扩展名，适合由打包器消费；
+     若要在纯 Node ESM 中直接加载，需要改为带 .js 后缀的导入或接入打包步骤。 */
+  "include": ["src"]
+}

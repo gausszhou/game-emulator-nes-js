@@ -1,23 +1,24 @@
 import { Cartridge } from "./device/Cartridge";
 import { Controller } from "./device/Controller";
-import { Screen } from "./device/Screen";
 import { APU } from "./processor/APU";
 import { CPU } from "./processor/CPU";
 import { PPU } from "./processor/PPU";
 
+/**
+ * NES 顶层编排：驱动 CPU/PPU/APU 同步运行。
+ *
+ * 本类不依赖任何 DOM API，可以在 Node 中直接实例化（单元测试与 CI 不加载浏览器环境）。
+ * 屏幕绘制、键盘输入与音频输出均由宿主应用（apps/web）负责。
+ */
 export class NES {
   cpu: CPU;
   ppu: PPU;
   apu: APU;
-  screen: Screen;
   cartridge: Cartridge | null = null;
   controllers: Controller[] = [];
   cycles = 0;
 
-  constructor(container: HTMLElement) {
-    const $screen = document.createElement("canvas");
-    this.screen = new Screen($screen);
-    container.appendChild($screen);
+  constructor() {
     this.cpu = new CPU();
     this.ppu = new PPU();
     this.apu = new APU();
@@ -26,9 +27,14 @@ export class NES {
     this.cycles = 0;
   }
 
-  async loadROM(data: Uint8Array) {
+  loadROM(data: Uint8Array) {
     this.cartridge = new Cartridge(data);
     this.cpu.loadROM(data);
+  }
+
+  /** 当前帧的像素缓冲：256×240，每像素 0xRRGGBB。 */
+  get frameBuffer(): Uint32Array {
+    return this.ppu.getFrameBuffer();
   }
 
   runFrame() {
@@ -49,13 +55,5 @@ export class NES {
 
     this.cycles -= cyclesPerFrame;
     this.ppu.render();
-  }
-
-  start() {
-    const frame = () => {
-      this.runFrame();
-      requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
   }
 }

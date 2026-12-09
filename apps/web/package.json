@@ -1,0 +1,20 @@
+{
+  "name": "@gausszhou/nes-web",
+  "private": true,
+  "version": "0.0.0",
+  "description": "NES 模拟器的浏览器宿主：Canvas 渲染、键盘输入与帧循环",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@gausszhou/nes": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

@@ -14,6 +14,7 @@
 - [x] Vite + TypeScript 项目初始化
 - [x] `NES` 顶层编排：每帧 ~29780 CPU 周期驱动 CPU/PPU/APU
 - [x] 硬件模块类骨架：Cartridge / Mapper / Controller / Screen / CPU / PPU / APU
+- [x] 迁移为 pnpm workspace：`@gausszhou/nes`（无头核心）+ `@gausszhou/nes-web`（渲染与输入）
 - [x] 硬件与术语文档（`docs/Hardware.md`、`docs/Glossary.md`）
 
 ---
@@ -125,7 +126,7 @@
 - [ ] 帧率与性能面板 · P2
 - [ ] 移动端触屏手柄 · P2
 - [ ] 自动化测试（CPU/PPU 单测 + 集成测试） · P1
-- [ ] CI：类型检查 + 构建 + 测试 · P1
+- [x] CI：类型检查 + 构建 + 测试 · P1
 - [ ] 打包发布静态站点 · P2
 
 ---
