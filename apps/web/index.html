@@ -24,8 +24,13 @@
 
           <div class="tv__strip">
             <span class="led" data-led aria-live="polite"></span>
-            <span class="tv__brand">8-BIT ENTERTAINMENT SYSTEM</span>
-            <span class="tv__model">AV-02</span>
+            <span class="tv__brand" data-brand>8-BIT ENTERTAINMENT SYSTEM</span>
+
+            <!-- 机种主题：FC 红白机 / NES 灰机 -->
+            <div class="switch" role="group" aria-label="机种主题">
+              <button class="switch__key" type="button" data-theme-btn="fc" aria-pressed="true">FC</button>
+              <button class="switch__key" type="button" data-theme-btn="nes" aria-pressed="false">NES</button>
+            </div>
           </div>
         </div>
       </section>
