@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Bus } from "../src/Bus";
 import { Cartridge } from "../src/device/Cartridge";
 import { Controller } from "../src/device/Controller";
-import { Mapper } from "../src/device/Mapper";
+import { createMapper } from "../src/mapper/factory";
 import { APU } from "../src/processor/APU";
 import { PPU } from "../src/processor/PPU";
 import { buildRom } from "./helpers/rom";
@@ -16,7 +16,7 @@ function createBus(rom?: Uint8Array) {
   let cartridge: Cartridge | null = null;
   if (rom) {
     cartridge = new Cartridge(rom);
-    bus.loadCartridge(cartridge, Mapper.create(cartridge));
+    bus.loadCartridge(cartridge, createMapper(cartridge));
   }
 
   return { bus, controllers, cartridge };
@@ -84,6 +84,6 @@ describe("Bus / CPU 内存映射", () => {
 
   it("遇到暂不支持的 mapper 会明确报错", () => {
     const cartridge = new Cartridge(buildRom({ flags6: 0x40 })); // mapper 4
-    expect(() => Mapper.create(cartridge)).toThrow(/暂不支持/);
+    expect(() => createMapper(cartridge)).toThrow(/暂不支持/);
   });
 });

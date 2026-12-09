@@ -37,7 +37,8 @@ export class Cartridge {
   /** 8 KB PRG RAM（$6000-$7FFF）。 */
   readonly prgRam = new Uint8Array(0x2000);
   readonly mapperId: number;
-  readonly mirroring: Mirroring;
+  /** 镜像方式：NROM/UxROM/CNROM 由头部固定，MMC1/MMC3 会在运行时改写。 */
+  mirroring: Mirroring;
   readonly hasBattery: boolean;
   readonly isNes2: boolean;
 

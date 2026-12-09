@@ -1,7 +1,7 @@
 import { Bus } from "./Bus";
 import { Cartridge } from "./device/Cartridge";
 import { Controller } from "./device/Controller";
-import { Mapper } from "./device/Mapper";
+import { createMapper } from "./mapper/factory";
 import { APU } from "./processor/APU";
 import { CPU } from "./processor/CPU";
 import { PPU } from "./processor/PPU";
@@ -37,7 +37,7 @@ export class NES {
 
   loadROM(data: Uint8Array) {
     const cartridge = new Cartridge(data);
-    const mapper = Mapper.create(cartridge);
+    const mapper = createMapper(cartridge);
 
     this.cartridge = cartridge;
     this.bus.loadCartridge(cartridge, mapper);
