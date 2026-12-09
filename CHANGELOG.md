@@ -56,6 +56,13 @@
 - `COMPATIBILITY.md`：支持的 Mapper 矩阵、已知差异与自测清单
 - GitHub Pages 自动部署：`.github/workflows/deploy.yml`（push main 触发，构建 → 上传 → 部署）
 - `vite build --mode pages`：资源路径带上 `/game-emulator-nes-js/` 前缀，本地开发仍用根路径
+
+### 修复
+
+- 画布改成随窗口自适应（宽度取容器宽度与 72vh 的较小值）：此前固定 768×720，
+  小窗口下会把文件选择框和状态文字挤出可视区，用户只看到一块黑屏
+- 加载 ROM 后先启动画面、再异步接音频：此前 `await startAudio()` 排在 `player.start()` 之前，
+  浏览器在缺少用户手势时 `AudioContext.resume()` 会一直挂着，导致游戏永远不开始
 - 测试纳入 `apps/*/test`（vitest include 扩展），新增电池存档 4 条 + 持久化 7 条
 
 ### Changed 变更

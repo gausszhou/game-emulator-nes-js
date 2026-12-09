@@ -21,10 +21,9 @@ export class Screen {
 
     this.canvas = document.createElement("canvas");
     this.canvas.className = "screen";
+    // 位图按 3 倍放大，显示尺寸交给 CSS：小窗口下要能缩，否则会把界面挤出可视区
     this.canvas.width = this.width * scale;
     this.canvas.height = this.height * scale;
-    this.canvas.style.width = `${this.width * scale}px`;
-    this.canvas.style.height = `${this.height * scale}px`;
 
     const ctx = this.canvas.getContext("2d");
     if (!ctx) throw new Error("无法获取 2D 绘图上下文");
