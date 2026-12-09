@@ -31,6 +31,42 @@ const labelName = requireElement<HTMLElement>("[data-label-name]");
 const statusLine = requireElement("[data-status]");
 const picker = requireElement<HTMLInputElement>("#picker");
 
+/* ---------- 机种主题：FC 红白机 / NES 灰机 ---------- */
+
+type Theme = "fc" | "nes";
+
+const THEME_KEY = "nes-theme";
+const THEME_COLORS: Record<Theme, string> = { fc: "#1d1713", nes: "#19191c" };
+const themeButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-theme-btn]")];
+const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+
+function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+
+  for (const button of themeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.themeBtn === theme));
+  }
+
+  // 手机浏览器的状态栏颜色跟着主题走
+  themeColorMeta?.setAttribute("content", THEME_COLORS[theme]);
+
+  try {
+    localStorage.setItem(THEME_KEY, theme);
+  } catch {
+    // 隐私模式写不了，忽略即可
+  }
+}
+
+function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "fc" || saved === "nes") return saved;
+  } catch {
+    // 同上
+  }
+  return "fc";
+}
+
 interface Cartridge {
   name: string;
   bytes: Uint8Array;
@@ -141,6 +177,12 @@ soundInput.addEventListener("change", () => {
   audio.muted = !soundInput.checked;
 });
 
+for (const button of themeButtons) {
+  button.addEventListener("click", () => {
+    applyTheme(button.dataset.themeBtn === "nes" ? "nes" : "fc");
+  });
+}
+
 picker.addEventListener("change", () => {
   const file = picker.files?.[0];
   if (file) void insert(file);
@@ -171,4 +213,5 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") persistBattery();
 });
 
+applyTheme(initialTheme());
 syncUi();

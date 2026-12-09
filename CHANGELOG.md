@@ -71,6 +71,8 @@
   屏幕待机文字改为暖色荧光，标题统一为「NES Emulator」
 - 新增站点图标 `favicon.svg`（红白机卡带造型）与 180×180 的 `apple-touch-icon.png`，
   替换掉默认的 Vite 图标
+- 支持 FC / NES 双主题切换：颜色全部抽成 CSS 变量，电视铭牌右侧的开关即时换肤，
+  选择存在 localStorage；`theme-color` 随后者同步，避免手机状态栏颜色跳变
 
 ### 修复
 

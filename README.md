@@ -5,7 +5,11 @@
 **在线试用**：<https://gausszhou.github.io/game-emulator-nes-js/>
 拖入自己的 `.nes` ROM 即可玩（本仓库不附带任何 ROM）。
 
-![NES 模拟器界面](docs/screenshot-running.png)
+支持 FC（红白机）与 NES（灰机）两套配色：电视铭牌右侧的 `FC / NES` 开关即时切换，选择记在 localStorage 里。
+
+| FC · 红白机 | NES · 灰机 |
+| --- | --- |
+| ![FC 主题](docs/screenshot-running.png) | ![NES 主题](docs/screenshot-nes.png) |
 
 > 当前进度：M1–M5 已完成——CPU 全指令（nestest 全量 8991 条逐行一致）、
 > 精灵与滚动、APU 音频、Mapper 0/1/2/3/4、电池存档；正在做 M6 体验与工程化。
