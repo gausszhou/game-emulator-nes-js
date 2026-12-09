@@ -47,6 +47,23 @@ export class NES {
     this.cycles = 0;
   }
 
+  /**
+   * 电池存档：只有带电池的卡带才返回 PRG RAM 快照。
+   *
+   * 持久化由宿主负责（core 不碰 localStorage）。
+   */
+  getBatteryData(): Uint8Array | null {
+    if (!this.cartridge?.hasBattery) return null;
+    return new Uint8Array(this.cartridge.prgRam);
+  }
+
+  /** 把存档数据写回 PRG RAM；没有电池的卡带直接忽略。 */
+  setBatteryData(data: Uint8Array): void {
+    if (!this.cartridge?.hasBattery) return;
+    this.cartridge.prgRam.fill(0);
+    this.cartridge.prgRam.set(data.subarray(0, this.cartridge.prgRam.length));
+  }
+
   /** 当前帧的像素缓冲：256×240，小端 RGBA，可直接交给 ImageData。 */
   get frameBuffer(): Uint32Array {
     return this.ppu.getFrameBuffer();

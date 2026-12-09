@@ -51,6 +51,10 @@
 - Mapper 004（MMC3）：8 个 bank 寄存器、PRG 模式 0/1、CHR 模式 0/1（1 KB / 2 KB 窗口）、扫描线 IRQ（latch / 使能 / 应答）
 - Mapper 单元测试 28 条（造多块合成 ROM，逐字节验证 bank 切换与 IRQ）
 - MMC3 IRQ 端到端测试：程序计数 IRQ 次数，验证 PPU → Mapper → CPU 整条链路
+- 电池存档：`NES.getBatteryData()` / `setBatteryData()` 导出与恢复 PRG RAM 快照
+- Web 端存档持久化：按 ROM 名 + 大小存进 localStorage，每 2 秒与页面隐藏时写回
+- `COMPATIBILITY.md`：支持的 Mapper 矩阵、已知差异与自测清单
+- 测试纳入 `apps/*/test`（vitest include 扩展），新增电池存档 4 条 + 持久化 7 条
 
 ### Changed 变更
 
