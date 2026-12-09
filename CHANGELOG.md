@@ -22,6 +22,10 @@
 - Vitest 单元测试（core 无 DOM 实例化、帧缓冲尺寸、手柄移位读取）
 - `scripts/fetch-nestest.mjs`：按固定 commit 拉取 nestest ROM 与参考日志
 - GitHub Actions CI：类型检查 + 测试 + 构建
+- `Cartridge`：完整 iNES 解析（PRG/CHR 尺寸、mapper 号、镜像方式、battery、trainer、CHR RAM、NES 2.0 的 mapper 高位），并对残缺/非法 ROM 给出明确报错
+- `Mapper` 抽象与 NROM（Mapper 000）实现：16KB/32KB PRG 窗口、CHR 读写
+- `Bus`：CPU 内存映射（2KB RAM 四次镜像、PPU/APU/手柄寄存器、PRG RAM、PRG ROM 窗口）
+- 卡带/总线单元测试（19 条，合计 22 条）
 
 ### Changed 变更
 
@@ -31,6 +35,8 @@
 - `Controller` 移除 `mapKeyboard()`，键盘映射改由 `apps/web/src/input.ts` 承担
 - 宿主新增 `Player`（帧循环）与 `input`（键盘绑定）模块
 - 从 `.gitignore` 移除 `pnpm-lock.yaml`，改为提交锁文件
+- CPU 改为经 `Bus` 访问内存，移除自带的 64KB `memory` 与 `loadROM()`
+- `Controller` 新增 `writeStrobe()`；`PPU` / `APU` 增加寄存器入口占位，供总线分发
 
 ### Fixed 修复
 

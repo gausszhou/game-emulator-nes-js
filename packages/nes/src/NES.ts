@@ -1,5 +1,7 @@
+import { Bus } from "./Bus";
 import { Cartridge } from "./device/Cartridge";
 import { Controller } from "./device/Controller";
+import { Mapper } from "./device/Mapper";
 import { APU } from "./processor/APU";
 import { CPU } from "./processor/CPU";
 import { PPU } from "./processor/PPU";
@@ -11,25 +13,33 @@ import { PPU } from "./processor/PPU";
  * 屏幕绘制、键盘输入与音频输出均由宿主应用（apps/web）负责。
  */
 export class NES {
-  cpu: CPU;
-  ppu: PPU;
-  apu: APU;
+  readonly bus: Bus;
+  readonly cpu: CPU;
+  readonly ppu: PPU;
+  readonly apu: APU;
   cartridge: Cartridge | null = null;
   controllers: Controller[] = [];
   cycles = 0;
 
   constructor() {
-    this.cpu = new CPU();
     this.ppu = new PPU();
     this.apu = new APU();
-    this.cartridge = null;
     this.controllers = [new Controller(), new Controller()];
+    this.bus = new Bus(this.ppu, this.apu, this.controllers);
+    this.cpu = new CPU(this.bus);
+    this.bus.connectCPU(this.cpu);
+    this.cartridge = null;
     this.cycles = 0;
   }
 
   loadROM(data: Uint8Array) {
-    this.cartridge = new Cartridge(data);
-    this.cpu.loadROM(data);
+    const cartridge = new Cartridge(data);
+    const mapper = Mapper.create(cartridge);
+
+    this.cartridge = cartridge;
+    this.bus.loadCartridge(cartridge, mapper);
+    this.ppu.loadCartridge(cartridge, mapper);
+    this.cycles = 0;
   }
 
   /** 当前帧的像素缓冲：256×240，每像素 0xRRGGBB。 */

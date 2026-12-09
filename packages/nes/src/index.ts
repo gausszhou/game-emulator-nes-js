@@ -5,7 +5,8 @@
  * 本包不依赖任何 DOM API，可在 Node 中直接使用。
  */
 export { NES } from "./NES";
-export { Cartridge } from "./device/Cartridge";
+export { Bus } from "./Bus";
+export { Cartridge, Mirroring } from "./device/Cartridge";
 export { Controller } from "./device/Controller";
 export { Mapper } from "./device/Mapper";
 export { CPU } from "./processor/CPU";

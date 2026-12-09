@@ -25,10 +25,10 @@
 
 ### 1.1 卡带与内存总线 · P0
 
-- [ ] 解析 iNES header（magic `NES\x1A`、PRG/CHR 大小、mapper 号、mirroring）
-- [ ] `Cartridge` 拆分 PRG ROM / CHR ROM / trainer
-- [ ] 实现 CPU 内存映射（2KB RAM 镜像、PPU/APU/手柄寄存器、PRG ROM 窗口）
-- [ ] Mapper 000（NROM）完整读写，支持 16KB/32KB PRG
+- [x] 解析 iNES header（magic `NES\x1A`、PRG/CHR 大小、mapper 号、mirroring）
+- [x] `Cartridge` 拆分 PRG ROM / CHR ROM / trainer
+- [x] 实现 CPU 内存映射（2KB RAM 镜像、PPU/APU/手柄寄存器、PRG ROM 窗口）
+- [x] Mapper 000（NROM）完整读写，支持 16KB/32KB PRG
 
 ### 1.2 CPU · P0
 

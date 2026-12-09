@@ -22,6 +22,12 @@ export class Controller {
 
   constructor() {}
 
+  /** 写 $4016：strobe 拉高时复位移位序号，并持续输出 A 键状态。 */
+  writeStrobe(value: number) {
+    this.strobe = (value & 1) === 1;
+    if (this.strobe) this.index = 0;
+  }
+
   // 从 $4016/$4017 读取
   read() {
     if (this.strobe) {

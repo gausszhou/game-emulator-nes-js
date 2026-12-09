@@ -6,6 +6,8 @@
  * 这里我们按标准的 MOS6502 来实现
  */
 
+import type { Bus } from "../Bus";
+
 export class CPU {
   // 寄存器
   PC = 0x8000; // 程序计数器
@@ -15,8 +17,10 @@ export class CPU {
   Y = 0; // Y寄存器
   P = 0x24; // 状态寄存器
 
-  // 内存（64KB）
-  memory = new Uint8Array(0x10000);
+  /** 内存访问一律走总线：RAM / PPU / APU / 手柄 / 卡带都挂在上面。 */
+  private bus: Bus;
+  /** OAM DMA 等阻塞周期。 */
+  private stallCycles = 0;
 
   static INSTRUCTIONS = {
     INV: { id: 0, name: "inv" }, // Invalid
@@ -78,15 +82,24 @@ export class CPU {
     TYA: { id: 56, name: "tya" },
   };
 
-  constructor() {}
-
-  loadROM(rom: Uint8Array) {
-    this.memory.set(rom, 0x8000);
+  constructor(bus: Bus) {
+    this.bus = bus;
   }
+
+  /** 追加阻塞周期（OAM DMA 等）。 */
+  stall(cycles: number) {
+    this.stallCycles += cycles;
+  }
+
   // 56条指令实现
   execute() {
+    if (this.stallCycles > 0) {
+      this.stallCycles--;
+      return 1;
+    }
+
     const opcode = this.readByte(this.PC);
-    this.PC++;
+    this.PC = (this.PC + 1) & 0xffff;
 
     switch (opcode) {
       case 0xa9: // LDA #imm
@@ -100,14 +113,14 @@ export class CPU {
   }
 
   readByte(pointer: number) {
-    return this.memory[pointer];
+    return this.bus.read(pointer);
   }
 
   writeByte(pointer: number, value: number) {
-    this.memory[pointer] = value;
+    this.bus.write(pointer, value);
   }
 
   readWord(pointer: number) {
-    return this.memory[pointer] | (this.memory[pointer + 1] << 8);
+    return this.readByte(pointer) | (this.readByte((pointer + 1) & 0xffff) << 8);
   }
 }
