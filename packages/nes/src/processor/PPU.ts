@@ -16,6 +16,16 @@ const DOTS_PER_SCANLINE = 341;
 const VISIBLE_SCANLINES = 240;
 const PRERENDER_SCANLINE = 261;
 
+/** 精灵水平翻转用的按字节位反转表。 */
+const FLIP_BYTE = new Uint8Array(256);
+for (let i = 0; i < 256; i++) {
+  let flipped = 0;
+  for (let bit = 0; bit < 8; bit++) {
+    if ((i & (1 << bit)) !== 0) flipped |= 0x80 >> bit;
+  }
+  FLIP_BYTE[i] = flipped;
+}
+
 export class PPU {
   /** 名称表 VRAM：$2000-$2FFF，4 KB（四屏镜像时才用满）。 */
   readonly vram = new Uint8Array(0x1000);
@@ -46,6 +56,8 @@ export class PPU {
 
   private readBuffer = 0;
   private nmiPending = false;
+  /** 当前扫描线的背景不透明度（0 = 透明），精灵优先级与 sprite 0 hit 都要用。 */
+  private readonly bgOpaque = new Uint8Array(256);
 
   constructor() {}
 
@@ -204,7 +216,7 @@ export class PPU {
       }
     } else if (scanline === PRERENDER_SCANLINE) {
       if (dot === 1) {
-        this.status &= ~0xc0; // 清 VBlank 与 sprite 0 hit
+        this.status &= ~0xe0; // 清 VBlank / sprite 0 hit / 精灵溢出
       } else if (rendering && dot >= 280 && dot <= 304) {
         this.copyScrollY();
       }
@@ -221,42 +233,131 @@ export class PPU {
   // ---- 背景渲染 ----
 
   private renderScanline(y: number): void {
-    const backdrop = PALETTE[this.readPaletteRam(0x3f00) & 0x3f];
-    const basePattern = (this.ctrl & 0x10) << 8; // $0000 或 $1000
-    const fineY = (this.v >> 12) & 0x07;
-    const clipLeft = (this.mask & 0x02) === 0;
     const row = y * 256;
+    const showBackground = (this.mask & 0x08) !== 0;
+    const showSprites = (this.mask & 0x10) !== 0;
+    const clipLeftBackground = (this.mask & 0x02) === 0;
+    const clipLeftSprites = (this.mask & 0x04) === 0;
+    const backdrop = PALETTE[this.readPaletteRam(0x3f00) & 0x3f];
 
-    let address = this.v;
-    let x = -this.fineX;
+    this.bgOpaque.fill(0);
 
-    // 33 个图块：第一个只显示右侧 fineX 像素，最后一个是换行后的第一个图块
-    for (let tile = 0; tile < 33; tile++) {
-      const tileIndex = this.readVram(0x2000 | (address & 0x0fff));
-      const attribute = this.readVram(
-        0x23c0 | (address & 0x0c00) | ((address >> 4) & 0x38) | ((address >> 2) & 0x07),
-      );
-      const paletteIndex = (attribute >> (((address & 0x40) >> 4) | (address & 0x02))) & 0x03;
+    if (showBackground) {
+      const basePattern = (this.ctrl & 0x10) << 8; // $0000 或 $1000
+      const fineY = (this.v >> 12) & 0x07;
 
-      const patternAddress = basePattern + tileIndex * 16 + fineY;
-      const low = this.mapper ? this.mapper.readPpu(patternAddress) : 0;
-      const high = this.mapper ? this.mapper.readPpu(patternAddress + 8) : 0;
+      let address = this.v;
+      let x = -this.fineX;
 
-      for (let bit = 0; bit < 8; bit++) {
-        const px = x + bit;
-        if (px < 0 || px >= 256) continue;
+      // 33 个图块：第一个只显示右侧 fineX 像素，最后一个是换行后的第一个图块
+      for (let tile = 0; tile < 33; tile++) {
+        const tileIndex = this.readVram(0x2000 | (address & 0x0fff));
+        const attribute = this.readVram(
+          0x23c0 | (address & 0x0c00) | ((address >> 4) & 0x38) | ((address >> 2) & 0x07),
+        );
+        const paletteIndex = (attribute >> (((address & 0x40) >> 4) | (address & 0x02))) & 0x03;
 
-        const shift = 7 - bit;
-        const colorIndex = ((low >> shift) & 1) | (((high >> shift) & 1) << 1);
-        const useBackdrop = colorIndex === 0 || (clipLeft && px < 8);
+        const patternAddress = basePattern + tileIndex * 16 + fineY;
+        const low = this.mapper ? this.mapper.readPpu(patternAddress) : 0;
+        const high = this.mapper ? this.mapper.readPpu(patternAddress + 8) : 0;
 
-        this.frameBuffer[row + px] = useBackdrop
-          ? backdrop
-          : PALETTE[this.readPaletteRam(0x3f00 + (paletteIndex << 2) + colorIndex) & 0x3f];
+        for (let bit = 0; bit < 8; bit++) {
+          const px = x + bit;
+          if (px < 0 || px >= 256) continue;
+
+          const shift = 7 - bit;
+          const colorIndex = ((low >> shift) & 1) | (((high >> shift) & 1) << 1);
+          const clipped = clipLeftBackground && px < 8;
+
+          if (colorIndex !== 0 && !clipped) {
+            this.bgOpaque[px] = 1;
+          }
+
+          this.frameBuffer[row + px] =
+            colorIndex === 0 || clipped
+              ? backdrop
+              : PALETTE[this.readPaletteRam(0x3f00 + (paletteIndex << 2) + colorIndex) & 0x3f];
+        }
+
+        x += 8;
+        address = this.nextTileX(address);
+      }
+    } else {
+      this.frameBuffer.fill(backdrop, row, row + 256);
+    }
+
+    if (!showSprites) return;
+
+    // 先按 OAM 顺序取本行要显示的精灵（最多 8 个），超出则置溢出标志
+    const height = (this.ctrl & 0x20) !== 0 ? 16 : 8;
+    const inLine: number[] = [];
+
+    for (let index = 0; index < 64; index++) {
+      const top = this.oam[index * 4] + 1;
+      if (y < top || y >= top + height) continue;
+
+      if (inLine.length >= 8) {
+        this.status |= 0x20; // 精灵溢出
+        break;
+      }
+      inLine.push(index);
+    }
+
+    // 从后往前画：低 OAM 序号后画，自然获得更高优先级
+    for (let i = inLine.length - 1; i >= 0; i--) {
+      this.drawSprite(row, y, inLine[i]!, height, clipLeftSprites);
+    }
+  }
+
+  /** 把第 index 个精灵在扫描线 y 上的 8 个像素合成到帧缓冲。 */
+  private drawSprite(row: number, y: number, index: number, height: number, clipLeft: boolean): void {
+    const oam = this.oam;
+    const top = oam[index * 4] + 1;
+    const tile = oam[index * 4 + 1];
+    const attr = oam[index * 4 + 2];
+    const spriteX = oam[index * 4 + 3];
+
+    const rowInSprite = y - top;
+    const patternRow = (attr & 0x80) !== 0 ? height - 1 - rowInSprite : rowInSprite;
+
+    let patternAddress: number;
+    if (height === 16) {
+      // 8×16 模式：图块序号的最低位选图案表，相邻两个图块组成 16 行
+      const table = (tile & 0x01) << 12;
+      const tileIndex = (tile & 0xfe) + (patternRow >= 8 ? 1 : 0);
+      patternAddress = table + tileIndex * 16 + (patternRow & 0x07);
+    } else {
+      patternAddress = ((this.ctrl & 0x08) << 9) + tile * 16 + patternRow;
+    }
+
+    let low = this.mapper ? this.mapper.readPpu(patternAddress) : 0;
+    let high = this.mapper ? this.mapper.readPpu(patternAddress + 8) : 0;
+
+    if ((attr & 0x40) !== 0) {
+      low = FLIP_BYTE[low]!;
+      high = FLIP_BYTE[high]!;
+    }
+
+    const paletteBase = 0x3f10 + (attr & 0x03) * 4;
+    const behindBackground = (attr & 0x20) !== 0;
+
+    for (let bit = 0; bit < 8; bit++) {
+      const px = spriteX + bit;
+      if (px >= 256) continue;
+
+      const shift = 7 - bit;
+      const colorIndex = ((low >> shift) & 1) | (((high >> shift) & 1) << 1);
+      if (colorIndex === 0) continue; // 颜色 0 透明
+      if (clipLeft && px < 8) continue;
+
+      // sprite 0 hit：不透明精灵压在不透明背景上（最右侧像素不触发）
+      if (index === 0 && px !== 255 && this.bgOpaque[px] !== 0) {
+        this.status |= 0x40;
       }
 
-      x += 8;
-      address = this.nextTileX(address);
+      if (behindBackground && this.bgOpaque[px] !== 0) continue;
+
+      this.frameBuffer[row + px] = PALETTE[this.readPaletteRam(paletteBase + colorIndex) & 0x3f];
     }
   }
 

@@ -90,3 +90,63 @@ describe("端到端 / 手写 6502 程序驱动 PPU", () => {
     }
   });
 });
+
+/**
+ * 第二个程序：用 $4014 OAM DMA 把一个精灵送进 PPU 并显示出来。
+ *
+ * 覆盖 DMA 路径（CPU 阻塞 513 周期）、OAM 布局与精灵合成。
+ */
+function buildSpriteRom(): Uint8Array {
+  const rom = buildRom({ prgUnits: 1, chrUnits: 1, chrFill: 0x00 });
+  const prg = 16;
+
+  const code = [
+    0xa9, 0x31, 0x8d, 0x00, 0x02, // LDA #$31 ; STA $0200   Y-1=49 → 屏幕第 50 行
+    0xa9, 0x01, 0x8d, 0x01, 0x02, // LDA #$01 ; STA $0201   图块 1
+    0xa9, 0x00, 0x8d, 0x02, 0x02, // LDA #$00 ; STA $0202   属性 0
+    0xa9, 0x1e, 0x8d, 0x03, 0x02, // LDA #$1E ; STA $0203   X=30
+    0xa9, 0x02, 0x8d, 0x14, 0x40, // LDA #$02 ; STA $4014   OAM DMA
+    0xa9, 0x14, 0x8d, 0x01, 0x20, // LDA #$14 ; STA $2001   只显示精灵
+    0x4c, 0x1e, 0x80, // JMP $801E            原地循环
+  ];
+  rom.set(code, prg);
+
+  for (const offset of [0x3ffa, 0x3ffc, 0x3ffe]) {
+    rom[prg + offset] = 0x00;
+    rom[prg + offset + 1] = 0x80;
+  }
+
+  // 图块 1：整块不透明
+  const chrTile1 = prg + 0x4000 + 16;
+  for (let row = 0; row < 8; row++) {
+    rom[chrTile1 + row] = 0xff;
+    rom[chrTile1 + 8 + row] = 0x00;
+  }
+
+  return rom;
+}
+
+describe("端到端 / OAM DMA 与精灵显示", () => {
+  it("程序通过 DMA 提交的精灵被渲染到正确位置", () => {
+    const nes = new NES();
+    nes.loadROM(buildSpriteRom());
+
+    // 背景色与精灵调色板 0 的第 1 色
+    nes.ppu.writeRegister(6, 0x3f);
+    nes.ppu.writeRegister(6, 0x00); // $3F00 背景色
+    nes.ppu.writeRegister(7, 0x0f);
+    nes.ppu.writeRegister(6, 0x3f);
+    nes.ppu.writeRegister(6, 0x11); // $3F11 精灵调色板 0 第 1 色
+    nes.ppu.writeRegister(7, 0x16);
+
+    nes.runFrame();
+    nes.runFrame();
+
+    const color = PALETTE[0x16];
+    const backdrop = PALETTE[0x0f];
+
+    expect(nes.frameBuffer[50 * 256 + 30]).toBe(color);
+    expect(nes.frameBuffer[57 * 256 + 37]).toBe(color);
+    expect(nes.frameBuffer[49 * 256 + 30]).toBe(backdrop);
+  });
+});
