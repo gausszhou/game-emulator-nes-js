@@ -1,6 +1,7 @@
 import "./style.css";
 import { NES } from "@gausszhou/nes";
 import { Audio } from "./audio";
+import { loadBattery, saveBattery } from "./save-store";
 import { bindKeyboard } from "./input";
 import { Player } from "./player";
 import { Screen } from "./screen";
@@ -48,10 +49,30 @@ if ($app) {
   window.addEventListener("pointerdown", () => void startAudio(), { once: true });
   window.addEventListener("keydown", () => void startAudio(), { once: true });
 
+  /** 当前 ROM 的存档标识；带电池的卡带按它定期写回 localStorage。 */
+  let saveTarget: { name: string; size: number } | null = null;
+  let saveTimer = 0;
+
+  const persistBattery = () => {
+    if (!saveTarget) return;
+    const data = nes.getBatteryData();
+    if (data) saveBattery(localStorage, saveTarget.name, saveTarget.size, data);
+  };
+
   const load = async (file: File) => {
     try {
       const data = new Uint8Array(await file.arrayBuffer());
       nes.loadROM(data);
+
+      saveTarget = { name: file.name, size: data.byteLength };
+      const battery = loadBattery(localStorage, file.name, data.byteLength);
+      if (battery) nes.setBatteryData(battery);
+
+      window.clearInterval(saveTimer);
+      if (nes.getBatteryData()) {
+        saveTimer = window.setInterval(persistBattery, 2000);
+      }
+
       await startAudio();
       status.textContent = `${file.name} · ${(data.byteLength / 1024).toFixed(1)} KB`;
       status.classList.remove("error");
@@ -65,6 +86,11 @@ if ($app) {
   picker.addEventListener("change", () => {
     const file = picker.files?.[0];
     if (file) void load(file);
+  });
+
+  window.addEventListener("pagehide", persistBattery);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") persistBattery();
   });
 
   window.addEventListener("dragover", (event) => event.preventDefault());
