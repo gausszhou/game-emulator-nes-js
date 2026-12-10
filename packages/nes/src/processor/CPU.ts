@@ -18,6 +18,21 @@ const FLAG_U = 0x20; // 未使用位，恒为 1
 const FLAG_V = 0x40; // 溢出
 const FLAG_N = 0x80; // 负数
 
+/** CPU 的可持久化状态。 */
+export interface CPUState {
+  PC: number;
+  SP: number;
+  A: number;
+  X: number;
+  Y: number;
+  P: number;
+  cycles: number;
+  stallCycles: number;
+  nmiPending: boolean;
+  irqPending: boolean;
+  halted: boolean;
+}
+
 /** 寻址模式。 */
 const MODE = {
   IMP: 0, // 隐含
@@ -537,6 +552,39 @@ export class CPU {
   /** 触发 NMI（PPU 在 VBlank 起始处调用）。 */
   nmi() {
     this.nmiPending = true;
+  }
+
+  /** 导出 CPU 状态（纯数据，可直接 JSON 序列化）。 */
+  saveState(): CPUState {
+    return {
+      PC: this.PC,
+      SP: this.SP,
+      A: this.A,
+      X: this.X,
+      Y: this.Y,
+      P: this.P,
+      cycles: this.cycles,
+      stallCycles: this.stallCycles,
+      nmiPending: this.nmiPending,
+      irqPending: this.irqPending,
+      halted: this.halted,
+    };
+  }
+
+  /** 恢复 CPU 状态；调用方保证数据来自同一版本的 saveState()。 */
+  loadState(state: CPUState): void {
+    this.PC = state.PC & 0xffff;
+    this.SP = state.SP & 0xff;
+    this.A = state.A & 0xff;
+    this.X = state.X & 0xff;
+    this.Y = state.Y & 0xff;
+    this.P = state.P & 0xff;
+    this.cycles = state.cycles >>> 0;
+    this.stallCycles = state.stallCycles >>> 0;
+    this.nmiPending = state.nmiPending;
+    this.irqPending = state.irqPending;
+    this.halted = state.halted;
+    this.crossed = false;
   }
 
   /** 触发 IRQ（APU / Mapper 调用）。 */

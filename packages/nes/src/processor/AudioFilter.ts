@@ -13,6 +13,12 @@ const HIGH_PASS_HZ = 37;
 /** 低通截止频率（Hz）。 */
 const LOW_PASS_HZ = 14000;
 
+export interface HardwareFilterState {
+  previousInput: number;
+  highPassState: number;
+  lowPassState: number;
+}
+
 export class HardwareFilter {
   private rate = 44100;
   private highPassCoefficient = 0.995;
@@ -50,5 +56,19 @@ export class HardwareFilter {
 
     this.lowPassState += this.lowPassCoefficient * (this.highPassState - this.lowPassState);
     return this.lowPassState;
+  }
+
+  saveState(): HardwareFilterState {
+    return {
+      previousInput: this.previousInput,
+      highPassState: this.highPassState,
+      lowPassState: this.lowPassState,
+    };
+  }
+
+  loadState(state: HardwareFilterState): void {
+    this.previousInput = state.previousInput;
+    this.highPassState = state.highPassState;
+    this.lowPassState = state.lowPassState;
   }
 }

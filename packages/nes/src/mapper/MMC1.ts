@@ -1,6 +1,6 @@
 import type { Cartridge } from "../device/Cartridge";
 import { Mirroring } from "../device/Cartridge";
-import { Mapper } from "./Mapper";
+import { Mapper, type MapperState } from "./Mapper";
 
 /**
  * MMC1（Mapper 001）：任天堂 SxROM。
@@ -116,6 +116,26 @@ export class MMC1 extends Mapper {
 
   writePpu(address: number, value: number): void {
     this.cartridge.writeChr(address, value);
+  }
+
+  override saveState(): MapperState {
+    return {
+      shiftRegister: this.shiftRegister,
+      shiftCount: this.shiftCount,
+      control: this.control,
+      chrBank0: this.chrBank0,
+      chrBank1: this.chrBank1,
+      prgBank: this.prgBank,
+    };
+  }
+
+  override loadState(state: MapperState): void {
+    this.shiftRegister = typeof state.shiftRegister === "number" ? state.shiftRegister : 0;
+    this.shiftCount = typeof state.shiftCount === "number" ? state.shiftCount : 0;
+    this.control = typeof state.control === "number" ? state.control : 0x0c;
+    this.chrBank0 = typeof state.chrBank0 === "number" ? state.chrBank0 : 0;
+    this.chrBank1 = typeof state.chrBank1 === "number" ? state.chrBank1 : 0;
+    this.prgBank = typeof state.prgBank === "number" ? state.prgBank : 0;
   }
 
   private applyMirroring(): void {

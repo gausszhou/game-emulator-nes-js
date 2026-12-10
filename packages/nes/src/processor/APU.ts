@@ -41,10 +41,96 @@ const NOISE_PERIODS: readonly number[] = [
   4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068,
 ];
 
-/** DMC 采样率（CPU 周期/字节），暂未参与发声。 */
+/** DMC 采样率（CPU 周期/字节）。 */
 const DMC_RATES: readonly number[] = [
   428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54,
 ];
+
+
+export interface EnvelopeState {
+  start: boolean;
+  loop: boolean;
+  constant: boolean;
+  volume: number;
+  divider: number;
+  decay: number;
+}
+
+export interface LengthCounterState {
+  counter: number;
+  halt: boolean;
+}
+
+export interface SweepState {
+  enabled: boolean;
+  negate: boolean;
+  shift: number;
+  divider: number;
+  reload: boolean;
+}
+
+export interface PulseChannelState {
+  duty: number;
+  dutyStep: number;
+  timer: number;
+  periodValue: number;
+  length: LengthCounterState;
+  envelope: EnvelopeState;
+  sweep: SweepState;
+}
+
+export interface TriangleChannelState {
+  timer: number;
+  periodValue: number;
+  step: number;
+  linearCounter: number;
+  linearReload: number;
+  control: boolean;
+  reloadFlag: boolean;
+  length: LengthCounterState;
+}
+
+export interface NoiseChannelState {
+  timer: number;
+  periodIndex: number;
+  shortMode: boolean;
+  lfsr: number;
+  length: LengthCounterState;
+  envelope: EnvelopeState;
+}
+
+export interface DMCChannelState {
+  irqEnabled: boolean;
+  loop: boolean;
+  rateIndex: number;
+  sampleAddress: number;
+  sampleLength: number;
+  bytesRemaining: number;
+  outputLevel: number;
+  sampleBuffer: number;
+  bitsRemaining: number;
+  timer: number;
+  silence: boolean;
+  irq: boolean;
+  addressRegister: number;
+  lengthRegister: number;
+}
+
+export interface APUState {
+  pulse1: PulseChannelState;
+  pulse2: PulseChannelState;
+  triangle: TriangleChannelState;
+  noise: NoiseChannelState;
+  dmc: DMCChannelState;
+  cycles: number;
+  frameCounter: number;
+  frameStep: number;
+  mode5: boolean;
+  irqInhibit: boolean;
+  frameIrq: boolean;
+  sampleAccumulator: number;
+  filter: ReturnType<HardwareFilter["saveState"]>;
+}
 
 /** 包络单元：常量音量或衰减式音量（可循环）。 */
 class Envelope {
@@ -96,6 +182,26 @@ class Envelope {
     this.constant = (value & 0x10) !== 0;
     this.volume = value & 0x0f;
   }
+
+  saveState(): EnvelopeState {
+    return {
+      start: this.start,
+      loop: this.loop,
+      constant: this.constant,
+      volume: this.volume,
+      divider: this.divider,
+      decay: this.decay,
+    };
+  }
+
+  loadState(state: EnvelopeState): void {
+    this.start = state.start;
+    this.loop = state.loop;
+    this.constant = state.constant;
+    this.volume = state.volume;
+    this.divider = state.divider;
+    this.decay = state.decay;
+  }
 }
 
 /** 长度计数器。 */
@@ -118,6 +224,15 @@ class LengthCounter {
 
   get active(): boolean {
     return this.counter > 0;
+  }
+
+  saveState(): LengthCounterState {
+    return { counter: this.counter, halt: this.halt };
+  }
+
+  loadState(state: LengthCounterState): void {
+    this.counter = state.counter;
+    this.halt = state.halt;
   }
 }
 
@@ -170,6 +285,24 @@ class Sweep {
       this.divider = this.shift + 1;
       this.reload = false;
     }
+  }
+
+  saveState(): SweepState {
+    return {
+      enabled: this.enabled,
+      negate: this.negate,
+      shift: this.shift,
+      divider: this.divider,
+      reload: this.reload,
+    };
+  }
+
+  loadState(state: SweepState): void {
+    this.enabled = state.enabled;
+    this.negate = state.negate;
+    this.shift = state.shift;
+    this.divider = state.divider;
+    this.reload = state.reload;
   }
 }
 
@@ -250,6 +383,28 @@ class PulseChannel {
     if (DUTY_SEQUENCES[this.duty]![this.dutyStep] === 0) return 0;
     return this.envelope.output();
   }
+
+  saveState(): PulseChannelState {
+    return {
+      duty: this.duty,
+      dutyStep: this.dutyStep,
+      timer: this.timer,
+      periodValue: this.periodValue,
+      length: this.length.saveState(),
+      envelope: this.envelope.saveState(),
+      sweep: this.sweep.saveState(),
+    };
+  }
+
+  loadState(state: PulseChannelState): void {
+    this.duty = state.duty;
+    this.dutyStep = state.dutyStep;
+    this.timer = state.timer;
+    this.periodValue = state.periodValue;
+    this.length.loadState(state.length);
+    this.envelope.loadState(state.envelope);
+    this.sweep.loadState(state.sweep);
+  }
 }
 
 /** 三角波通道。 */
@@ -323,6 +478,30 @@ class TriangleChannel {
     if (!this.length.active || this.linearCounter === 0) return 0;
     return TRIANGLE_SEQUENCE[this.step]!;
   }
+
+  saveState(): TriangleChannelState {
+    return {
+      timer: this.timer,
+      periodValue: this.periodValue,
+      step: this.step,
+      linearCounter: this.linearCounter,
+      linearReload: this.linearReload,
+      control: this.control,
+      reloadFlag: this.reloadFlag,
+      length: this.length.saveState(),
+    };
+  }
+
+  loadState(state: TriangleChannelState): void {
+    this.timer = state.timer;
+    this.periodValue = state.periodValue;
+    this.step = state.step;
+    this.linearCounter = state.linearCounter;
+    this.linearReload = state.linearReload;
+    this.control = state.control;
+    this.reloadFlag = state.reloadFlag;
+    this.length.loadState(state.length);
+  }
 }
 
 /** 噪声通道。 */
@@ -380,6 +559,26 @@ class NoiseChannel {
     if (!this.length.active) return 0;
     if ((this.lfsr & 1) !== 0) return 0;
     return this.envelope.output();
+  }
+
+  saveState(): NoiseChannelState {
+    return {
+      timer: this.timer,
+      periodIndex: this.periodIndex,
+      shortMode: this.shortMode,
+      lfsr: this.lfsr,
+      length: this.length.saveState(),
+      envelope: this.envelope.saveState(),
+    };
+  }
+
+  loadState(state: NoiseChannelState): void {
+    this.timer = state.timer;
+    this.periodIndex = state.periodIndex;
+    this.shortMode = state.shortMode;
+    this.lfsr = state.lfsr;
+    this.length.loadState(state.length);
+    this.envelope.loadState(state.envelope);
   }
 }
 
@@ -488,6 +687,42 @@ class DMCChannel {
     return this.outputLevel;
   }
 
+  saveState(): DMCChannelState {
+    return {
+      irqEnabled: this.irqEnabled,
+      loop: this.loop,
+      rateIndex: this.rateIndex,
+      sampleAddress: this.sampleAddress,
+      sampleLength: this.sampleLength,
+      bytesRemaining: this.bytesRemaining,
+      outputLevel: this.outputLevel,
+      sampleBuffer: this.sampleBuffer,
+      bitsRemaining: this.bitsRemaining,
+      timer: this.timer,
+      silence: this.silence,
+      irq: this.irq,
+      addressRegister: this.addressRegister,
+      lengthRegister: this.lengthRegister,
+    };
+  }
+
+  loadState(state: DMCChannelState): void {
+    this.irqEnabled = state.irqEnabled;
+    this.loop = state.loop;
+    this.rateIndex = state.rateIndex;
+    this.sampleAddress = state.sampleAddress;
+    this.sampleLength = state.sampleLength;
+    this.bytesRemaining = state.bytesRemaining;
+    this.outputLevel = state.outputLevel;
+    this.sampleBuffer = state.sampleBuffer;
+    this.bitsRemaining = state.bitsRemaining;
+    this.timer = state.timer;
+    this.silence = state.silence;
+    this.irq = state.irq;
+    this.addressRegister = state.addressRegister;
+    this.lengthRegister = state.lengthRegister;
+  }
+
   /** 每个 DMC 周期输出一位（增量 ±2）。 */
   private clock(readMemory: (address: number) => number) {
     if (this.bitsRemaining === 0) {
@@ -574,6 +809,45 @@ export class APU {
     this.ringWrite = 0;
     this.ringCount = 0;
     this.filter.reset();
+  }
+
+  /** 导出 APU 状态；采样环形缓冲属于宿主输出，不进入存档。 */
+  saveState(): APUState {
+    return {
+      pulse1: this.pulse1.saveState(),
+      pulse2: this.pulse2.saveState(),
+      triangle: this.triangle.saveState(),
+      noise: this.noise.saveState(),
+      dmc: this.dmc.saveState(),
+      cycles: this.cycles,
+      frameCounter: this.frameCounter,
+      frameStep: this.frameStep,
+      mode5: this.mode5,
+      irqInhibit: this.irqInhibit,
+      frameIrq: this.frameIrq,
+      sampleAccumulator: this.sampleAccumulator,
+      filter: this.filter.saveState(),
+    };
+  }
+
+  /** 恢复 APU 状态；环形缓冲清空，避免把旧采样带进新状态。 */
+  loadState(state: APUState): void {
+    this.pulse1.loadState(state.pulse1);
+    this.pulse2.loadState(state.pulse2);
+    this.triangle.loadState(state.triangle);
+    this.noise.loadState(state.noise);
+    this.dmc.loadState(state.dmc);
+    this.cycles = state.cycles;
+    this.frameCounter = state.frameCounter;
+    this.frameStep = state.frameStep;
+    this.mode5 = state.mode5;
+    this.irqInhibit = state.irqInhibit;
+    this.frameIrq = state.frameIrq;
+    this.sampleAccumulator = state.sampleAccumulator;
+    this.filter.loadState(state.filter);
+    this.ringRead = 0;
+    this.ringWrite = 0;
+    this.ringCount = 0;
   }
 
   /** 帧序列器 / DMC 触发的 IRQ（电平保持到应答）。 */

@@ -1,4 +1,4 @@
-import { Mapper } from "./Mapper";
+import { Mapper, type MapperState } from "./Mapper";
 
 /**
  * CNROM（Mapper 003）：PRG 固定，CHR 按 8 KB 切换。
@@ -29,5 +29,13 @@ export class CNROM extends Mapper {
 
   writePpu(address: number, value: number): void {
     this.cartridge.writeChr(address, value);
+  }
+
+  override saveState(): MapperState {
+    return { chrBank: this.chrBank };
+  }
+
+  override loadState(state: MapperState): void {
+    this.chrBank = typeof state.chrBank === "number" ? state.chrBank : 0;
   }
 }

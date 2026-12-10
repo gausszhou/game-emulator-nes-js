@@ -37,6 +37,28 @@ interface SpriteEntry {
   x: number;
 }
 
+/** PPU 的可持久化状态。 */
+export interface PPUState {
+  vram: number[];
+  paletteRam: number[];
+  oam: number[];
+  ctrl: number;
+  mask: number;
+  status: number;
+  oamAddr: number;
+  v: number;
+  t: number;
+  fineX: number;
+  writeLatch: number;
+  scanline: number;
+  dot: number;
+  readBuffer: number;
+  nmiPending: boolean;
+  sprites: SpriteEntry[];
+  nextSprites: SpriteEntry[];
+  bgOpaque: boolean;
+}
+
 export class PPU {
   /** 名称表 VRAM：$2000-$2FFF，4 KB（四屏镜像时才用满）。 */
   readonly vram = new Uint8Array(0x1000);
@@ -104,6 +126,60 @@ export class PPU {
     if (!this.nmiPending) return false;
     this.nmiPending = false;
     return true;
+  }
+
+  /** 导出 PPU 状态（帧缓冲不需要保存，恢复后会重新渲染）。 */
+  saveState(): PPUState {
+    return {
+      vram: Array.from(this.vram),
+      paletteRam: Array.from(this.paletteRam),
+      oam: Array.from(this.oam),
+      ctrl: this.ctrl,
+      mask: this.mask,
+      status: this.status,
+      oamAddr: this.oamAddr,
+      v: this.v,
+      t: this.t,
+      fineX: this.fineX,
+      writeLatch: this.writeLatch,
+      scanline: this.scanline,
+      dot: this.dot,
+      readBuffer: this.readBuffer,
+      nmiPending: this.nmiPending,
+      sprites: this.sprites.map((sprite) => ({ ...sprite })),
+      nextSprites: this.nextSprites.map((sprite) => ({ ...sprite })),
+      bgOpaque: this.bgOpaque,
+    };
+  }
+
+  /** 恢复 PPU 状态。数组长度与当前硬件不一致时视为损坏。 */
+  loadState(state: PPUState): void {
+    if (
+      state.vram.length !== this.vram.length ||
+      state.paletteRam.length !== this.paletteRam.length ||
+      state.oam.length !== this.oam.length
+    ) {
+      throw new Error("PPU 状态尺寸不匹配");
+    }
+
+    this.vram.set(state.vram);
+    this.paletteRam.set(state.paletteRam);
+    this.oam.set(state.oam);
+    this.ctrl = state.ctrl & 0xff;
+    this.mask = state.mask & 0xff;
+    this.status = state.status & 0xff;
+    this.oamAddr = state.oamAddr & 0xff;
+    this.v = state.v & 0x7fff;
+    this.t = state.t & 0x7fff;
+    this.fineX = state.fineX & 0x07;
+    this.writeLatch = state.writeLatch & 1;
+    this.scanline = state.scanline % SCANLINES;
+    this.dot = state.dot % DOTS_PER_SCANLINE;
+    this.readBuffer = state.readBuffer & 0xff;
+    this.nmiPending = state.nmiPending;
+    this.sprites = state.sprites.map((sprite) => ({ ...sprite }));
+    this.nextSprites = state.nextSprites.map((sprite) => ({ ...sprite }));
+    this.bgOpaque = state.bgOpaque;
   }
 
   getFrameBuffer(): Uint32Array {

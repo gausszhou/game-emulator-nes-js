@@ -52,4 +52,16 @@ export abstract class Mapper {
     // 默认不关心
   }
 
+  /** 导出 mapper 私有的 bank / IRQ 状态。 */
+  saveState(): MapperState {
+    return {};
+  }
+
+  /** 恢复 mapper 状态；字段由各 mapper 自己解释。 */
+  loadState(_state: MapperState): void {
+    // 默认没有状态
+  }
 }
+
+/** Mapper 状态是一组纯数据，便于 JSON 序列化。 */
+export type MapperState = Record<string, unknown>;
