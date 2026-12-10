@@ -2,7 +2,7 @@ import "./style.css";
 import { NES, type NESState } from "@gausszhou/nes";
 import { Audio } from "./audio";
 import { formatHud } from "./hud";
-import { bindKeyboard } from "./input";
+import { bindKeyboard, bindTouch } from "./input";
 import { Player } from "./player";
 import { Screen } from "./screen";
 import { loadBattery, saveBattery } from "./save-store";
@@ -37,6 +37,8 @@ const ffButton = requireElement<HTMLButtonElement>("[data-ff]");
 const saveButton = requireElement<HTMLButtonElement>("[data-save]");
 const loadButton = requireElement<HTMLButtonElement>("[data-load]");
 const soundInput = requireElement<HTMLInputElement>("[data-sound]");
+const touch = requireElement<HTMLElement>("[data-touch]");
+bindTouch(nes.controllers, touch);
 const hud = requireElement<HTMLElement>("[data-hud]");
 const hudFps = requireElement("[data-hud-fps]");
 const hudFrame = requireElement("[data-hud-frame]");
@@ -129,6 +131,7 @@ function syncUi() {
   ffButton.disabled = !powered;
   saveButton.disabled = !powered;
   loadButton.disabled = !powered || !stateReady;
+  touch.hidden = !powered;
 
   pauseButton.textContent = player.isPaused ? "RESUME" : "PAUSE";
   pauseButton.setAttribute("aria-pressed", String(player.isPaused));

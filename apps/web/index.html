@@ -72,6 +72,27 @@
       <p class="status" data-status role="status">等待插入卡带</p>
       <p class="keys">↑ ↓ ← → 移动 · Z A · X B · Enter START · Shift SELECT</p>
 
+      <!-- 触屏手柄：只在手指设备上显示 -->
+      <section class="touch" data-touch hidden aria-label="触屏手柄">
+        <div class="touch__dpad">
+          <button class="touch__btn" type="button" data-touch-btn="up" aria-label="上">▲</button>
+          <button class="touch__btn" type="button" data-touch-btn="left" aria-label="左">◀</button>
+          <button class="touch__btn" type="button" data-touch-btn="right" aria-label="右">▶</button>
+          <button class="touch__btn" type="button" data-touch-btn="down" aria-label="下">▼</button>
+        </div>
+
+        <div class="touch__side">
+          <div class="touch__row">
+            <button class="touch__btn touch__btn--action" type="button" data-touch-btn="b" aria-label="B">B</button>
+            <button class="touch__btn touch__btn--action" type="button" data-touch-btn="a" aria-label="A">A</button>
+          </div>
+          <div class="touch__row">
+            <button class="touch__btn touch__btn--small" type="button" data-touch-btn="select" aria-label="Select">SELECT</button>
+            <button class="touch__btn touch__btn--small" type="button" data-touch-btn="start" aria-label="Start">START</button>
+          </div>
+        </div>
+      </section>
+
       <input id="picker" class="picker" type="file" accept=".nes" />
     </main>
 
