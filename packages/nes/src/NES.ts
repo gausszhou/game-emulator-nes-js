@@ -29,6 +29,7 @@ export class NES {
     this.apu = new APU();
     this.controllers = [new Controller(), new Controller()];
     this.bus = new Bus(this.ppu, this.apu, this.controllers);
+    this.apu.readMemory = (address) => this.bus.read(address);
     this.cpu = new CPU(this.bus);
     this.bus.connectCPU(this.cpu);
     this.cartridge = null;

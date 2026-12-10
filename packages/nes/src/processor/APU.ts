@@ -381,24 +381,53 @@ class NoiseChannel {
   }
 }
 
-/** DMC：只维护寄存器与状态位，发声留到后续阶段。 */
+/** DMC：增量调制采样通道。 */
 class DMCChannel {
   irqEnabled = false;
   loop = false;
   rateIndex = 0;
+  /** 当前读取地址（$8000-$FFFF 内回卷）。 */
   sampleAddress = 0xc000;
-  sampleLength = 0;
+  /** 当前采样长度（字节）。 */
+  sampleLength = 1;
   bytesRemaining = 0;
+
+  /** 直接装载的 7 位输出电平。 */
+  private outputLevel = 0;
+  /** 当前采样字节 / 剩余位数。 */
+  private sampleBuffer = 0;
+  private bitsRemaining = 0;
   private timer = 0;
+  /** 缓冲耗尽后输出保持，直到下一个字节或重新开始。 */
+  private silence = true;
+  private irq = false;
+  /** $4012 写入的地址、$4013 写入的长度；loop 时据此重载。 */
+  private addressRegister = 0xc000;
+  private lengthRegister = 1;
+
+  get irqPending(): boolean {
+    return this.irq;
+  }
+
+  clearIrq() {
+    this.irq = false;
+  }
 
   reset() {
     this.irqEnabled = false;
     this.loop = false;
     this.rateIndex = 0;
     this.sampleAddress = 0xc000;
-    this.sampleLength = 0;
+    this.sampleLength = 1;
     this.bytesRemaining = 0;
+    this.outputLevel = 0;
+    this.sampleBuffer = 0;
+    this.bitsRemaining = 0;
     this.timer = 0;
+    this.silence = true;
+    this.irq = false;
+    this.addressRegister = 0xc000;
+    this.lengthRegister = 1;
   }
 
   write(register: number, value: number) {
@@ -407,32 +436,87 @@ class DMCChannel {
         this.irqEnabled = (value & 0x80) !== 0;
         this.loop = (value & 0x40) !== 0;
         this.rateIndex = value & 0x0f;
+        if (!this.irqEnabled) this.irq = false;
         break;
       case 1:
-        // 直接输出电平，尚未接入采样播放
+        // 直接装载 DAC 电平
+        this.outputLevel = value & 0x7f;
+        this.silence = false;
         break;
       case 2:
-        this.sampleAddress = 0xc000 | (value << 6);
+        this.addressRegister = 0xc000 | (value << 6);
+        this.sampleAddress = this.addressRegister;
         break;
       case 3:
-        this.sampleLength = (value << 4) | 1;
+        this.lengthRegister = (value << 4) | 1;
+        this.sampleLength = this.lengthRegister;
         break;
       default:
         break;
     }
   }
 
-  tickCpu() {
+  /** $4015 位 4 置 1：如果当前没有播放，重新开始一段采样。 */
+  start() {
+    if (this.bytesRemaining > 0) return;
+    this.sampleAddress = this.addressRegister;
+    this.bytesRemaining = this.lengthRegister;
+    this.bitsRemaining = 0;
+    this.silence = false;
+  }
+
+  /** $4015 位 4 清 0：立即停止并静音。 */
+  stop() {
+    this.bytesRemaining = 0;
+    this.bitsRemaining = 0;
+    this.silence = true;
+  }
+
+  tickCpu(readMemory: (address: number) => number) {
     const period = DMC_RATES[this.rateIndex] ?? 428;
     if (this.timer === 0) {
       this.timer = period - 1;
+      this.clock(readMemory);
     } else {
       this.timer--;
     }
   }
 
   output(): number {
-    return 0;
+    return this.outputLevel;
+  }
+
+  /** 每个 DMC 周期输出一位（增量 ±2）。 */
+  private clock(readMemory: (address: number) => number) {
+    if (this.bitsRemaining === 0) {
+      if (this.bytesRemaining === 0 && this.loop) {
+        this.sampleAddress = this.addressRegister;
+        this.bytesRemaining = this.lengthRegister;
+      }
+
+      if (this.bytesRemaining > 0) {
+        this.sampleBuffer = readMemory(this.sampleAddress) & 0xff;
+        this.sampleAddress = this.sampleAddress === 0xffff ? 0x8000 : this.sampleAddress + 1;
+        this.bytesRemaining--;
+        this.bitsRemaining = 8;
+        this.silence = false;
+      } else {
+        this.silence = true;
+        if (this.irqEnabled) this.irq = true;
+        return;
+      }
+    }
+
+    if (!this.silence) {
+      if ((this.sampleBuffer & 1) !== 0) {
+        this.outputLevel = Math.min(127, this.outputLevel + 2);
+      } else {
+        this.outputLevel = Math.max(0, this.outputLevel - 2);
+      }
+    }
+
+    this.sampleBuffer >>= 1;
+    this.bitsRemaining--;
   }
 }
 
@@ -445,6 +529,11 @@ export class APU {
 
   /** 输出采样率，宿主可在启动音频前改写（例如跟随 AudioContext）。 */
   sampleRate = 44100;
+
+  /**
+   * DMC 取指回调。由 `NES` 接到 CPU 总线上；独立使用 APU 时默认读 0。
+   */
+  readMemory: (address: number) => number = () => 0;
 
   /** 已推进的 CPU 周期数。 */
   cycles = 0;
@@ -479,9 +568,9 @@ export class APU {
     this.ringCount = 0;
   }
 
-  /** 帧序列器触发的 IRQ（电平保持到读 $4015）。 */
+  /** 帧序列器 / DMC 触发的 IRQ（电平保持到应答）。 */
   get irqPending(): boolean {
-    return this.frameIrq;
+    return this.frameIrq || this.dmc.irqPending;
   }
 
   /** $4015 状态读取。 */
@@ -495,6 +584,7 @@ export class APU {
       (this.frameIrq ? 0x40 : 0);
 
     this.frameIrq = false; // 读状态清掉帧 IRQ
+    this.dmc.clearIrq(); // 一并应答 DMC IRQ
     return status;
   }
 
@@ -506,7 +596,11 @@ export class APU {
       if ((value & 0x02) === 0) this.pulse2.length.counter = 0;
       if ((value & 0x04) === 0) this.triangle.length.counter = 0;
       if ((value & 0x08) === 0) this.noise.length.counter = 0;
-      if ((value & 0x10) === 0) this.dmc.bytesRemaining = 0;
+      if ((value & 0x10) === 0) {
+        this.dmc.stop();
+      } else {
+        this.dmc.start();
+      }
       return;
     }
 
@@ -556,7 +650,7 @@ export class APU {
       this.pulse2.tickCpu();
       this.triangle.tickCpu();
       this.noise.tickCpu();
-      this.dmc.tickCpu();
+      this.dmc.tickCpu(this.readMemory);
 
       this.frameCounter++;
       if (this.frameCounter >= FRAME_STEP_CYCLES) {
