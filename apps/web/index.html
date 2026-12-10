@@ -16,6 +16,11 @@
           <div class="tv__screen">
             <!-- canvas 由 Screen 插入到最前面，保证下面的覆层压在画面之上 -->
             <div class="crt" aria-hidden="true"></div>
+            <div class="hud" data-hud hidden aria-hidden="true">
+              <span data-hud-fps>-- FPS</span>
+              <span data-hud-frame>-- ms</span>
+              <span data-hud-speed>1×</span>
+            </div>
             <div class="tv__idle" data-idle>
               <p class="tv__idle-title" data-idle-title>INSERT CARTRIDGE</p>
               <p class="tv__idle-hint" data-idle-hint>拖入 .nes 文件，或点击下方卡带槽</p>
@@ -51,6 +56,10 @@
               <input type="checkbox" data-sound checked />
               <span>SOUND</span>
             </label>
+            <button class="btn" type="button" data-pause disabled aria-pressed="false">PAUSE</button>
+            <button class="btn" type="button" data-ff disabled>FF 1×</button>
+            <button class="btn" type="button" data-save disabled>SAVE ST</button>
+            <button class="btn" type="button" data-load disabled>LOAD ST</button>
           </div>
 
           <div class="cart-label" data-label>
@@ -62,6 +71,27 @@
 
       <p class="status" data-status role="status">等待插入卡带</p>
       <p class="keys">↑ ↓ ← → 移动 · Z A · X B · Enter START · Shift SELECT</p>
+
+      <!-- 触屏手柄：只在手指设备上显示 -->
+      <section class="touch" data-touch hidden aria-label="触屏手柄">
+        <div class="touch__dpad">
+          <button class="touch__btn" type="button" data-touch-btn="up" aria-label="上">▲</button>
+          <button class="touch__btn" type="button" data-touch-btn="left" aria-label="左">◀</button>
+          <button class="touch__btn" type="button" data-touch-btn="right" aria-label="右">▶</button>
+          <button class="touch__btn" type="button" data-touch-btn="down" aria-label="下">▼</button>
+        </div>
+
+        <div class="touch__side">
+          <div class="touch__row">
+            <button class="touch__btn touch__btn--action" type="button" data-touch-btn="b" aria-label="B">B</button>
+            <button class="touch__btn touch__btn--action" type="button" data-touch-btn="a" aria-label="A">A</button>
+          </div>
+          <div class="touch__row">
+            <button class="touch__btn touch__btn--small" type="button" data-touch-btn="select" aria-label="Select">SELECT</button>
+            <button class="touch__btn touch__btn--small" type="button" data-touch-btn="start" aria-label="Start">START</button>
+          </div>
+        </div>
+      </section>
 
       <input id="picker" class="picker" type="file" accept=".nes" />
     </main>

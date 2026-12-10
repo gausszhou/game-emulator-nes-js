@@ -1,10 +1,16 @@
 import "./style.css";
-import { NES } from "@gausszhou/nes";
+import { NES, type NESState } from "@gausszhou/nes";
 import { Audio } from "./audio";
-import { bindKeyboard } from "./input";
+import { formatHud } from "./hud";
+import { bindKeyboard, bindTouch } from "./input";
 import { Player } from "./player";
 import { Screen } from "./screen";
 import { loadBattery, saveBattery } from "./save-store";
+import {
+  hasState,
+  loadState as loadSavedState,
+  saveState as saveSavedState,
+} from "./state-store";
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -26,7 +32,17 @@ const idleHint = requireElement("[data-idle-hint]");
 const slot = requireElement("[data-slot]");
 const powerButton = requireElement<HTMLButtonElement>("[data-power]");
 const resetButton = requireElement<HTMLButtonElement>("[data-reset]");
+const pauseButton = requireElement<HTMLButtonElement>("[data-pause]");
+const ffButton = requireElement<HTMLButtonElement>("[data-ff]");
+const saveButton = requireElement<HTMLButtonElement>("[data-save]");
+const loadButton = requireElement<HTMLButtonElement>("[data-load]");
 const soundInput = requireElement<HTMLInputElement>("[data-sound]");
+const touch = requireElement<HTMLElement>("[data-touch]");
+bindTouch(nes.controllers, touch);
+const hud = requireElement<HTMLElement>("[data-hud]");
+const hudFps = requireElement("[data-hud-fps]");
+const hudFrame = requireElement("[data-hud-frame]");
+const hudSpeed = requireElement("[data-hud-speed]");
 const labelName = requireElement<HTMLElement>("[data-label-name]");
 const statusLine = requireElement("[data-status]");
 const picker = requireElement<HTMLInputElement>("#picker");
@@ -75,10 +91,19 @@ interface Cartridge {
 let cartridge: Cartridge | null = null;
 let powered = false;
 let saveTimer = 0;
+let statusTimer = 0;
+let stateReady = false;
 
 function setStatus(text: string, isError = false) {
+  window.clearTimeout(statusTimer);
   statusLine.textContent = text;
   statusLine.classList.toggle("error", isError);
+}
+
+/** 临时提示，过一会儿回到常规状态行。 */
+function flashStatus(text: string, isError = false, duration = 1800) {
+  setStatus(text, isError);
+  statusTimer = window.setTimeout(syncUi, duration);
 }
 
 function persistBattery() {
@@ -87,10 +112,30 @@ function persistBattery() {
   if (data) saveBattery(localStorage, cartridge.name, cartridge.bytes.byteLength, data);
 }
 
+/** 把 Player 的运行指标写进画面左下角的小面板。 */
+function updateHud() {
+  hud.hidden = !powered;
+  if (!powered) return;
+
+  const text = formatHud(player.stats);
+  hudFps.textContent = text.fps;
+  hudFrame.textContent = text.frame;
+  hudSpeed.textContent = text.speed;
+}
+
 /** 根据「有没有卡带 / 有没有开机」同步整块界面。 */
 function syncUi() {
   led.classList.toggle("is-on", powered);
   resetButton.disabled = cartridge === null;
+  pauseButton.disabled = !powered;
+  ffButton.disabled = !powered;
+  saveButton.disabled = !powered;
+  loadButton.disabled = !powered || !stateReady;
+  touch.hidden = !powered;
+
+  pauseButton.textContent = player.isPaused ? "RESUME" : "PAUSE";
+  pauseButton.setAttribute("aria-pressed", String(player.isPaused));
+  ffButton.textContent = `FF ${player.currentSpeed}×`;
 
   idle.hidden = powered;
   if (!powered) {
@@ -108,6 +153,8 @@ function syncUi() {
   } else {
     setStatus(`${cartridge.name} · ${(cartridge.bytes.byteLength / 1024).toFixed(1)} KB`);
   }
+
+  updateHud();
 }
 
 /** 装载卡带：复位模拟器并（可选）恢复电池存档。 */
@@ -144,6 +191,7 @@ async function insert(file: File) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     cartridge = { name: file.name, bytes };
+    stateReady = hasState(localStorage, file.name, bytes.byteLength);
 
     const battery = loadBattery(localStorage, file.name, bytes.byteLength);
     boot(bytes, battery);
@@ -159,10 +207,75 @@ async function startAudio() {
   if (rate !== null) nes.apu.sampleRate = rate;
 }
 
+/** 把当前模拟器快照写进 localStorage。 */
+function persistState() {
+  if (!cartridge || !powered) return;
+
+  try {
+    const saved = saveSavedState(
+      localStorage,
+      cartridge.name,
+      cartridge.bytes.byteLength,
+      nes.saveState(),
+    );
+    stateReady = saved;
+    syncUi();
+    flashStatus(
+      saved ? "已保存即时存档" : "保存失败：浏览器存储空间不足",
+      !saved,
+    );
+  } catch (error) {
+    flashStatus(`保存失败：${error instanceof Error ? error.message : String(error)}`, true);
+  }
+}
+
+/** 从 localStorage 读取即时存档并恢复。 */
+function restoreState() {
+  if (!cartridge || !powered) return;
+
+  const saved = loadSavedState<NESState>(
+    localStorage,
+    cartridge.name,
+    cartridge.bytes.byteLength,
+  );
+
+  if (!saved) {
+    stateReady = false;
+    syncUi();
+    flashStatus("没有可读取的即时存档", true);
+    return;
+  }
+
+  try {
+    nes.loadState(saved);
+    player.refresh(); // 帧缓冲不在存档里，补画一帧
+    flashStatus("已读取即时存档");
+  } catch (error) {
+    flashStatus(`读取失败：${error instanceof Error ? error.message : String(error)}`, true);
+  }
+}
+
 powerButton.addEventListener("click", () => {
   if (powered) powerOff();
   else powerOn();
 });
+
+pauseButton.addEventListener("click", () => {
+  if (!powered) return;
+  const paused = player.togglePause();
+  syncUi();
+  flashStatus(paused ? "已暂停 · 按 RESUME 继续" : "继续运行");
+});
+
+ffButton.addEventListener("click", () => {
+  if (!powered) return;
+  const speed = player.cycleSpeed();
+  syncUi();
+  flashStatus(`快进 ${speed}×`);
+});
+
+saveButton.addEventListener("click", persistState);
+loadButton.addEventListener("click", restoreState);
 
 resetButton.addEventListener("click", () => {
   if (!cartridge) return;
@@ -215,3 +328,4 @@ document.addEventListener("visibilitychange", () => {
 
 applyTheme(initialTheme());
 syncUi();
+window.setInterval(updateHud, 250);

@@ -1,5 +1,5 @@
 import { Mirroring } from "../device/Cartridge";
-import { Mapper } from "./Mapper";
+import { Mapper, type MapperState } from "./Mapper";
 
 /** 1 KB，MMC3 的 CHR 银行粒度。 */
 const CHR_UNIT = 0x400;
@@ -139,6 +139,30 @@ export class MMC3 extends Mapper {
 
   writePpu(address: number, value: number): void {
     this.cartridge.writeChr(address, value);
+  }
+
+  override saveState(): MapperState {
+    return {
+      bankSelect: this.bankSelect,
+      banks: Array.from(this.banks),
+      irqLatch: this.irqLatch,
+      irqCounter: this.irqCounter,
+      irqEnabled: this.irqEnabled,
+      irqAsserted: this.irqAsserted,
+    };
+  }
+
+  override loadState(state: MapperState): void {
+    this.bankSelect = typeof state.bankSelect === "number" ? state.bankSelect : 0;
+    if (Array.isArray(state.banks)) {
+      this.banks.set((state.banks as number[]).slice(0, this.banks.length));
+    } else {
+      this.banks.fill(0);
+    }
+    this.irqLatch = typeof state.irqLatch === "number" ? state.irqLatch : 0;
+    this.irqCounter = typeof state.irqCounter === "number" ? state.irqCounter : 0;
+    this.irqEnabled = state.irqEnabled === true;
+    this.irqAsserted = state.irqAsserted === true;
   }
 
   /** 每条可见扫描线推进一次 IRQ 计数器。 */

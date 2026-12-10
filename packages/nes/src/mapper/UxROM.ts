@@ -1,4 +1,4 @@
-import { Mapper } from "./Mapper";
+import { Mapper, type MapperState } from "./Mapper";
 
 /**
  * UxROM（Mapper 002）：UNROM / UOROM。
@@ -26,5 +26,13 @@ export class UxROM extends Mapper {
 
   writePpu(address: number, value: number): void {
     this.cartridge.writeChr(address, value);
+  }
+
+  override saveState(): MapperState {
+    return { bank: this.bank };
+  }
+
+  override loadState(state: MapperState): void {
+    this.bank = typeof state.bank === "number" ? state.bank : 0;
   }
 }

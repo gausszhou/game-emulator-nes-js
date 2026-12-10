@@ -30,6 +30,27 @@ export const DEFAULT_KEYMAP_2: Record<string, number> = {
 
 const DEFAULT_KEYMAPS = [DEFAULT_KEYMAP_1, DEFAULT_KEYMAP_2];
 
+/** 触屏按钮 → 手柄位。位序与 `Controller.buttons` 一致。 */
+export const TOUCH_BUTTONS: Record<string, { bit: number }> = {
+  a: { bit: 0 },
+  b: { bit: 1 },
+  select: { bit: 2 },
+  start: { bit: 3 },
+  up: { bit: 4 },
+  down: { bit: 5 },
+  left: { bit: 6 },
+  right: { bit: 7 },
+};
+
+/** 设置/清除某个手柄位；触屏与键盘共用同一套状态。 */
+export function setControllerBit(controller: Controller, bit: number, pressed: boolean) {
+  if (pressed) {
+    controller.state |= 1 << bit;
+  } else {
+    controller.state &= ~(1 << bit);
+  }
+}
+
 function setPressed(event: KeyboardEvent, keymaps: Record<string, number>[], pressed: boolean) {
   let handled = false;
 
@@ -77,5 +98,82 @@ export function bindKeyboard(
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     controllersRef = [];
+  };
+}
+
+/** 记录一根手指当前按住的按钮，pointerup 时精确释放。 */
+interface TouchPress {
+  button: HTMLElement;
+  bit: number;
+}
+
+/**
+ * 把触屏按钮绑定到 1P。
+ *
+ * 用 Pointer Events 而不是 touchstart：一根手指滑出按钮后仍能收到 pointerup，
+ * 多个手指可以同时按住方向键和 A/B。返回解绑函数。
+ */
+export function bindTouch(controllers: Controller[], root: HTMLElement) {
+  const active = new Map<number, TouchPress>();
+
+  const buttonFrom = (target: EventTarget | null): HTMLElement | null => {
+    if (!(target instanceof Element)) return null;
+    return target.closest<HTMLElement>("[data-touch-btn]");
+  };
+
+  const release = (pointerId: number) => {
+    const press = active.get(pointerId);
+    if (!press) return;
+
+    active.delete(pointerId);
+
+    // 同一根手指之外的其它手指可能还按着同一个键
+    const others = [...active.values()];
+    if (!others.some((other) => other.button === press.button)) {
+      press.button.classList.remove("is-pressed");
+    }
+    const controller = controllers[0];
+    if (controller && !others.some((other) => other.bit === press.bit)) {
+      setControllerBit(controller, press.bit, false);
+    }
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    const button = buttonFrom(event.target);
+    if (!button) return;
+
+    const name = button.dataset.touchBtn;
+    const mapping = name ? TOUCH_BUTTONS[name] : undefined;
+    const controller = controllers[0];
+    if (!mapping || !controller) return;
+
+    event.preventDefault();
+    active.set(event.pointerId, { button, bit: mapping.bit });
+    button.classList.add("is-pressed");
+    setControllerBit(controller, mapping.bit, true);
+
+    // 捕获指针：手指滑出按钮范围后仍能收到 up/cancel
+    try {
+      button.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些浏览器在被动事件里不允许捕获，忽略即可
+    }
+  };
+
+  const onPointerUp = (event: PointerEvent) => release(event.pointerId);
+  const onPointerCancel = (event: PointerEvent) => release(event.pointerId);
+  const onContextMenu = (event: Event) => event.preventDefault();
+
+  root.addEventListener("pointerdown", onPointerDown);
+  root.addEventListener("pointerup", onPointerUp);
+  root.addEventListener("pointercancel", onPointerCancel);
+  root.addEventListener("contextmenu", onContextMenu);
+
+  return () => {
+    for (const pointerId of [...active.keys()]) release(pointerId);
+    root.removeEventListener("pointerdown", onPointerDown);
+    root.removeEventListener("pointerup", onPointerUp);
+    root.removeEventListener("pointercancel", onPointerCancel);
+    root.removeEventListener("contextmenu", onContextMenu);
   };
 }

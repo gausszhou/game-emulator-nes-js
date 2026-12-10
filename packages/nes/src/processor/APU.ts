@@ -9,6 +9,8 @@
  * 省掉一层半速时钟，周期数值与硬件一致。
  */
 
+import { HardwareFilter } from "./AudioFilter";
+
 const CPU_HZ = 1789773;
 
 /** 帧序列器每一步的 CPU 周期数（约 240 Hz）。 */
@@ -39,10 +41,96 @@ const NOISE_PERIODS: readonly number[] = [
   4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068,
 ];
 
-/** DMC 采样率（CPU 周期/字节），暂未参与发声。 */
+/** DMC 采样率（CPU 周期/字节）。 */
 const DMC_RATES: readonly number[] = [
   428, 380, 340, 320, 286, 254, 226, 214, 190, 160, 142, 128, 106, 84, 72, 54,
 ];
+
+
+export interface EnvelopeState {
+  start: boolean;
+  loop: boolean;
+  constant: boolean;
+  volume: number;
+  divider: number;
+  decay: number;
+}
+
+export interface LengthCounterState {
+  counter: number;
+  halt: boolean;
+}
+
+export interface SweepState {
+  enabled: boolean;
+  negate: boolean;
+  shift: number;
+  divider: number;
+  reload: boolean;
+}
+
+export interface PulseChannelState {
+  duty: number;
+  dutyStep: number;
+  timer: number;
+  periodValue: number;
+  length: LengthCounterState;
+  envelope: EnvelopeState;
+  sweep: SweepState;
+}
+
+export interface TriangleChannelState {
+  timer: number;
+  periodValue: number;
+  step: number;
+  linearCounter: number;
+  linearReload: number;
+  control: boolean;
+  reloadFlag: boolean;
+  length: LengthCounterState;
+}
+
+export interface NoiseChannelState {
+  timer: number;
+  periodIndex: number;
+  shortMode: boolean;
+  lfsr: number;
+  length: LengthCounterState;
+  envelope: EnvelopeState;
+}
+
+export interface DMCChannelState {
+  irqEnabled: boolean;
+  loop: boolean;
+  rateIndex: number;
+  sampleAddress: number;
+  sampleLength: number;
+  bytesRemaining: number;
+  outputLevel: number;
+  sampleBuffer: number;
+  bitsRemaining: number;
+  timer: number;
+  silence: boolean;
+  irq: boolean;
+  addressRegister: number;
+  lengthRegister: number;
+}
+
+export interface APUState {
+  pulse1: PulseChannelState;
+  pulse2: PulseChannelState;
+  triangle: TriangleChannelState;
+  noise: NoiseChannelState;
+  dmc: DMCChannelState;
+  cycles: number;
+  frameCounter: number;
+  frameStep: number;
+  mode5: boolean;
+  irqInhibit: boolean;
+  frameIrq: boolean;
+  sampleAccumulator: number;
+  filter: ReturnType<HardwareFilter["saveState"]>;
+}
 
 /** 包络单元：常量音量或衰减式音量（可循环）。 */
 class Envelope {
@@ -94,6 +182,26 @@ class Envelope {
     this.constant = (value & 0x10) !== 0;
     this.volume = value & 0x0f;
   }
+
+  saveState(): EnvelopeState {
+    return {
+      start: this.start,
+      loop: this.loop,
+      constant: this.constant,
+      volume: this.volume,
+      divider: this.divider,
+      decay: this.decay,
+    };
+  }
+
+  loadState(state: EnvelopeState): void {
+    this.start = state.start;
+    this.loop = state.loop;
+    this.constant = state.constant;
+    this.volume = state.volume;
+    this.divider = state.divider;
+    this.decay = state.decay;
+  }
 }
 
 /** 长度计数器。 */
@@ -116,6 +224,15 @@ class LengthCounter {
 
   get active(): boolean {
     return this.counter > 0;
+  }
+
+  saveState(): LengthCounterState {
+    return { counter: this.counter, halt: this.halt };
+  }
+
+  loadState(state: LengthCounterState): void {
+    this.counter = state.counter;
+    this.halt = state.halt;
   }
 }
 
@@ -168,6 +285,24 @@ class Sweep {
       this.divider = this.shift + 1;
       this.reload = false;
     }
+  }
+
+  saveState(): SweepState {
+    return {
+      enabled: this.enabled,
+      negate: this.negate,
+      shift: this.shift,
+      divider: this.divider,
+      reload: this.reload,
+    };
+  }
+
+  loadState(state: SweepState): void {
+    this.enabled = state.enabled;
+    this.negate = state.negate;
+    this.shift = state.shift;
+    this.divider = state.divider;
+    this.reload = state.reload;
   }
 }
 
@@ -248,6 +383,28 @@ class PulseChannel {
     if (DUTY_SEQUENCES[this.duty]![this.dutyStep] === 0) return 0;
     return this.envelope.output();
   }
+
+  saveState(): PulseChannelState {
+    return {
+      duty: this.duty,
+      dutyStep: this.dutyStep,
+      timer: this.timer,
+      periodValue: this.periodValue,
+      length: this.length.saveState(),
+      envelope: this.envelope.saveState(),
+      sweep: this.sweep.saveState(),
+    };
+  }
+
+  loadState(state: PulseChannelState): void {
+    this.duty = state.duty;
+    this.dutyStep = state.dutyStep;
+    this.timer = state.timer;
+    this.periodValue = state.periodValue;
+    this.length.loadState(state.length);
+    this.envelope.loadState(state.envelope);
+    this.sweep.loadState(state.sweep);
+  }
 }
 
 /** 三角波通道。 */
@@ -321,6 +478,30 @@ class TriangleChannel {
     if (!this.length.active || this.linearCounter === 0) return 0;
     return TRIANGLE_SEQUENCE[this.step]!;
   }
+
+  saveState(): TriangleChannelState {
+    return {
+      timer: this.timer,
+      periodValue: this.periodValue,
+      step: this.step,
+      linearCounter: this.linearCounter,
+      linearReload: this.linearReload,
+      control: this.control,
+      reloadFlag: this.reloadFlag,
+      length: this.length.saveState(),
+    };
+  }
+
+  loadState(state: TriangleChannelState): void {
+    this.timer = state.timer;
+    this.periodValue = state.periodValue;
+    this.step = state.step;
+    this.linearCounter = state.linearCounter;
+    this.linearReload = state.linearReload;
+    this.control = state.control;
+    this.reloadFlag = state.reloadFlag;
+    this.length.loadState(state.length);
+  }
 }
 
 /** 噪声通道。 */
@@ -379,26 +560,75 @@ class NoiseChannel {
     if ((this.lfsr & 1) !== 0) return 0;
     return this.envelope.output();
   }
+
+  saveState(): NoiseChannelState {
+    return {
+      timer: this.timer,
+      periodIndex: this.periodIndex,
+      shortMode: this.shortMode,
+      lfsr: this.lfsr,
+      length: this.length.saveState(),
+      envelope: this.envelope.saveState(),
+    };
+  }
+
+  loadState(state: NoiseChannelState): void {
+    this.timer = state.timer;
+    this.periodIndex = state.periodIndex;
+    this.shortMode = state.shortMode;
+    this.lfsr = state.lfsr;
+    this.length.loadState(state.length);
+    this.envelope.loadState(state.envelope);
+  }
 }
 
-/** DMC：只维护寄存器与状态位，发声留到后续阶段。 */
+/** DMC：增量调制采样通道。 */
 class DMCChannel {
   irqEnabled = false;
   loop = false;
   rateIndex = 0;
+  /** 当前读取地址（$8000-$FFFF 内回卷）。 */
   sampleAddress = 0xc000;
-  sampleLength = 0;
+  /** 当前采样长度（字节）。 */
+  sampleLength = 1;
   bytesRemaining = 0;
+
+  /** 直接装载的 7 位输出电平。 */
+  private outputLevel = 0;
+  /** 当前采样字节 / 剩余位数。 */
+  private sampleBuffer = 0;
+  private bitsRemaining = 0;
   private timer = 0;
+  /** 缓冲耗尽后输出保持，直到下一个字节或重新开始。 */
+  private silence = true;
+  private irq = false;
+  /** $4012 写入的地址、$4013 写入的长度；loop 时据此重载。 */
+  private addressRegister = 0xc000;
+  private lengthRegister = 1;
+
+  get irqPending(): boolean {
+    return this.irq;
+  }
+
+  clearIrq() {
+    this.irq = false;
+  }
 
   reset() {
     this.irqEnabled = false;
     this.loop = false;
     this.rateIndex = 0;
     this.sampleAddress = 0xc000;
-    this.sampleLength = 0;
+    this.sampleLength = 1;
     this.bytesRemaining = 0;
+    this.outputLevel = 0;
+    this.sampleBuffer = 0;
+    this.bitsRemaining = 0;
     this.timer = 0;
+    this.silence = true;
+    this.irq = false;
+    this.addressRegister = 0xc000;
+    this.lengthRegister = 1;
   }
 
   write(register: number, value: number) {
@@ -407,32 +637,123 @@ class DMCChannel {
         this.irqEnabled = (value & 0x80) !== 0;
         this.loop = (value & 0x40) !== 0;
         this.rateIndex = value & 0x0f;
+        if (!this.irqEnabled) this.irq = false;
         break;
       case 1:
-        // 直接输出电平，尚未接入采样播放
+        // 直接装载 DAC 电平
+        this.outputLevel = value & 0x7f;
+        this.silence = false;
         break;
       case 2:
-        this.sampleAddress = 0xc000 | (value << 6);
+        this.addressRegister = 0xc000 | (value << 6);
+        this.sampleAddress = this.addressRegister;
         break;
       case 3:
-        this.sampleLength = (value << 4) | 1;
+        this.lengthRegister = (value << 4) | 1;
+        this.sampleLength = this.lengthRegister;
         break;
       default:
         break;
     }
   }
 
-  tickCpu() {
+  /** $4015 位 4 置 1：如果当前没有播放，重新开始一段采样。 */
+  start() {
+    if (this.bytesRemaining > 0) return;
+    this.sampleAddress = this.addressRegister;
+    this.bytesRemaining = this.lengthRegister;
+    this.bitsRemaining = 0;
+    this.silence = false;
+  }
+
+  /** $4015 位 4 清 0：立即停止并静音。 */
+  stop() {
+    this.bytesRemaining = 0;
+    this.bitsRemaining = 0;
+    this.silence = true;
+  }
+
+  tickCpu(readMemory: (address: number) => number) {
     const period = DMC_RATES[this.rateIndex] ?? 428;
     if (this.timer === 0) {
       this.timer = period - 1;
+      this.clock(readMemory);
     } else {
       this.timer--;
     }
   }
 
   output(): number {
-    return 0;
+    return this.outputLevel;
+  }
+
+  saveState(): DMCChannelState {
+    return {
+      irqEnabled: this.irqEnabled,
+      loop: this.loop,
+      rateIndex: this.rateIndex,
+      sampleAddress: this.sampleAddress,
+      sampleLength: this.sampleLength,
+      bytesRemaining: this.bytesRemaining,
+      outputLevel: this.outputLevel,
+      sampleBuffer: this.sampleBuffer,
+      bitsRemaining: this.bitsRemaining,
+      timer: this.timer,
+      silence: this.silence,
+      irq: this.irq,
+      addressRegister: this.addressRegister,
+      lengthRegister: this.lengthRegister,
+    };
+  }
+
+  loadState(state: DMCChannelState): void {
+    this.irqEnabled = state.irqEnabled;
+    this.loop = state.loop;
+    this.rateIndex = state.rateIndex;
+    this.sampleAddress = state.sampleAddress;
+    this.sampleLength = state.sampleLength;
+    this.bytesRemaining = state.bytesRemaining;
+    this.outputLevel = state.outputLevel;
+    this.sampleBuffer = state.sampleBuffer;
+    this.bitsRemaining = state.bitsRemaining;
+    this.timer = state.timer;
+    this.silence = state.silence;
+    this.irq = state.irq;
+    this.addressRegister = state.addressRegister;
+    this.lengthRegister = state.lengthRegister;
+  }
+
+  /** 每个 DMC 周期输出一位（增量 ±2）。 */
+  private clock(readMemory: (address: number) => number) {
+    if (this.bitsRemaining === 0) {
+      if (this.bytesRemaining === 0 && this.loop) {
+        this.sampleAddress = this.addressRegister;
+        this.bytesRemaining = this.lengthRegister;
+      }
+
+      if (this.bytesRemaining > 0) {
+        this.sampleBuffer = readMemory(this.sampleAddress) & 0xff;
+        this.sampleAddress = this.sampleAddress === 0xffff ? 0x8000 : this.sampleAddress + 1;
+        this.bytesRemaining--;
+        this.bitsRemaining = 8;
+        this.silence = false;
+      } else {
+        this.silence = true;
+        if (this.irqEnabled) this.irq = true;
+        return;
+      }
+    }
+
+    if (!this.silence) {
+      if ((this.sampleBuffer & 1) !== 0) {
+        this.outputLevel = Math.min(127, this.outputLevel + 2);
+      } else {
+        this.outputLevel = Math.max(0, this.outputLevel - 2);
+      }
+    }
+
+    this.sampleBuffer >>= 1;
+    this.bitsRemaining--;
   }
 }
 
@@ -445,6 +766,16 @@ export class APU {
 
   /** 输出采样率，宿主可在启动音频前改写（例如跟随 AudioContext）。 */
   sampleRate = 44100;
+
+  /**
+   * DMC 取指回调。由 `NES` 接到 CPU 总线上；独立使用 APU 时默认读 0。
+   */
+  readMemory: (address: number) => number = () => 0;
+
+  /** 是否启用输出级的高通 / 低通模拟滤波（默认开启）。 */
+  filtersEnabled = true;
+
+  private readonly filter = new HardwareFilter();
 
   /** 已推进的 CPU 周期数。 */
   cycles = 0;
@@ -477,11 +808,51 @@ export class APU {
     this.ringRead = 0;
     this.ringWrite = 0;
     this.ringCount = 0;
+    this.filter.reset();
   }
 
-  /** 帧序列器触发的 IRQ（电平保持到读 $4015）。 */
+  /** 导出 APU 状态；采样环形缓冲属于宿主输出，不进入存档。 */
+  saveState(): APUState {
+    return {
+      pulse1: this.pulse1.saveState(),
+      pulse2: this.pulse2.saveState(),
+      triangle: this.triangle.saveState(),
+      noise: this.noise.saveState(),
+      dmc: this.dmc.saveState(),
+      cycles: this.cycles,
+      frameCounter: this.frameCounter,
+      frameStep: this.frameStep,
+      mode5: this.mode5,
+      irqInhibit: this.irqInhibit,
+      frameIrq: this.frameIrq,
+      sampleAccumulator: this.sampleAccumulator,
+      filter: this.filter.saveState(),
+    };
+  }
+
+  /** 恢复 APU 状态；环形缓冲清空，避免把旧采样带进新状态。 */
+  loadState(state: APUState): void {
+    this.pulse1.loadState(state.pulse1);
+    this.pulse2.loadState(state.pulse2);
+    this.triangle.loadState(state.triangle);
+    this.noise.loadState(state.noise);
+    this.dmc.loadState(state.dmc);
+    this.cycles = state.cycles;
+    this.frameCounter = state.frameCounter;
+    this.frameStep = state.frameStep;
+    this.mode5 = state.mode5;
+    this.irqInhibit = state.irqInhibit;
+    this.frameIrq = state.frameIrq;
+    this.sampleAccumulator = state.sampleAccumulator;
+    this.filter.loadState(state.filter);
+    this.ringRead = 0;
+    this.ringWrite = 0;
+    this.ringCount = 0;
+  }
+
+  /** 帧序列器 / DMC 触发的 IRQ（电平保持到应答）。 */
   get irqPending(): boolean {
-    return this.frameIrq;
+    return this.frameIrq || this.dmc.irqPending;
   }
 
   /** $4015 状态读取。 */
@@ -495,6 +866,7 @@ export class APU {
       (this.frameIrq ? 0x40 : 0);
 
     this.frameIrq = false; // 读状态清掉帧 IRQ
+    this.dmc.clearIrq(); // 一并应答 DMC IRQ
     return status;
   }
 
@@ -506,7 +878,11 @@ export class APU {
       if ((value & 0x02) === 0) this.pulse2.length.counter = 0;
       if ((value & 0x04) === 0) this.triangle.length.counter = 0;
       if ((value & 0x08) === 0) this.noise.length.counter = 0;
-      if ((value & 0x10) === 0) this.dmc.bytesRemaining = 0;
+      if ((value & 0x10) === 0) {
+        this.dmc.stop();
+      } else {
+        this.dmc.start();
+      }
       return;
     }
 
@@ -548,6 +924,7 @@ export class APU {
 
   /** 推进 cpuCycles 个 CPU 周期，并按需生成采样。 */
   tick(cpuCycles: number) {
+    if (this.filter.sampleRate !== this.sampleRate) this.filter.setSampleRate(this.sampleRate);
     const cyclesPerSample = CPU_HZ / this.sampleRate;
 
     for (let i = 0; i < cpuCycles; i++) {
@@ -556,7 +933,7 @@ export class APU {
       this.pulse2.tickCpu();
       this.triangle.tickCpu();
       this.noise.tickCpu();
-      this.dmc.tickCpu();
+      this.dmc.tickCpu(this.readMemory);
 
       this.frameCounter++;
       if (this.frameCounter >= FRAME_STEP_CYCLES) {
@@ -567,7 +944,8 @@ export class APU {
       this.sampleAccumulator += 1;
       if (this.sampleAccumulator >= cyclesPerSample) {
         this.sampleAccumulator -= cyclesPerSample;
-        this.pushSample(this.mix());
+        const mixed = this.mix();
+        this.pushSample(this.filtersEnabled ? this.filter.process(mixed) : mixed);
       }
     }
   }

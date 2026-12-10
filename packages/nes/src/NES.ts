@@ -2,12 +2,40 @@ import { Bus } from "./Bus";
 import { Cartridge } from "./device/Cartridge";
 import { Controller } from "./device/Controller";
 import { createMapper } from "./mapper/factory";
-import { APU } from "./processor/APU";
-import { CPU } from "./processor/CPU";
-import { PPU } from "./processor/PPU";
+import type { MapperState } from "./mapper/Mapper";
+import { APU, type APUState } from "./processor/APU";
+import { CPU, type CPUState } from "./processor/CPU";
+import { PPU, type PPUState } from "./processor/PPU";
 
 /** NTSC 下每帧的 CPU 周期数。 */
 const CYCLES_PER_FRAME = 29780;
+
+/** 存档格式版本；字段变化时递增，旧存档会被拒绝。 */
+export const SAVE_STATE_VERSION = 1;
+
+export interface ControllerState {
+  state: number;
+  strobe: boolean;
+  index: number;
+}
+
+export interface CartridgeState {
+  prgRam: number[];
+  /** 只有 CHR RAM 卡带才需要保存图案表。 */
+  chr: number[] | null;
+  mirroring: string;
+}
+
+export interface NESState {
+  version: number;
+  cycles: number;
+  cpu: CPUState;
+  ppu: PPUState;
+  apu: APUState;
+  mapper: MapperState;
+  cartridge: CartridgeState;
+  controllers: ControllerState[];
+}
 
 /**
  * NES 顶层编排：驱动 CPU/PPU/APU 同步运行。
@@ -29,6 +57,7 @@ export class NES {
     this.apu = new APU();
     this.controllers = [new Controller(), new Controller()];
     this.bus = new Bus(this.ppu, this.apu, this.controllers);
+    this.apu.readMemory = (address) => this.bus.read(address);
     this.cpu = new CPU(this.bus);
     this.bus.connectCPU(this.cpu);
     this.cartridge = null;
@@ -42,6 +71,7 @@ export class NES {
     this.cartridge = cartridge;
     this.bus.loadCartridge(cartridge, mapper);
     this.ppu.loadCartridge(cartridge, mapper);
+    this.ppu.reset();
     this.cpu.reset();
     this.apu.reset();
     this.cycles = 0;
@@ -62,6 +92,74 @@ export class NES {
     if (!this.cartridge?.hasBattery) return;
     this.cartridge.prgRam.fill(0);
     this.cartridge.prgRam.set(data.subarray(0, this.cartridge.prgRam.length));
+  }
+
+  /**
+   * 导出完整模拟器状态（CPU / PPU / APU / Mapper / 卡带 RAM / 手柄）。
+   *
+   * 返回纯 JSON 数据，宿主可以自己决定存 localStorage、文件还是别处；
+   * 帧缓冲与音频环形缓冲不保存，恢复后会重新生成。
+   */
+  saveState(): NESState {
+    if (!this.cartridge) throw new Error("没有卡带，无法保存状态");
+    const mapper = this.bus.mapper;
+
+    return {
+      version: SAVE_STATE_VERSION,
+      cycles: this.cycles,
+      cpu: this.cpu.saveState(),
+      ppu: this.ppu.saveState(),
+      apu: this.apu.saveState(),
+      mapper: mapper ? mapper.saveState() : {},
+      cartridge: {
+        prgRam: Array.from(this.cartridge.prgRam),
+        chr: this.cartridge.hasChrRam ? Array.from(this.cartridge.chr) : null,
+        mirroring: this.cartridge.mirroring,
+      },
+      controllers: this.controllers.map((controller) => ({
+        state: controller.state,
+        strobe: controller.strobe,
+        index: controller.index,
+      })),
+    };
+  }
+
+  /** 恢复 `saveState()` 产生的状态；版本或尺寸不符时抛出明确错误。 */
+  loadState(state: NESState): void {
+    if (!state || state.version !== SAVE_STATE_VERSION) {
+      throw new Error(`不支持的存档版本：${state?.version ?? "未知"}`);
+    }
+    if (!this.cartridge || !this.bus.mapper) throw new Error("没有卡带，无法读取状态");
+
+    const prgRam = state.cartridge?.prgRam;
+    if (!Array.isArray(prgRam) || prgRam.length !== this.cartridge.prgRam.length) {
+      throw new Error("存档中的 PRG RAM 尺寸不匹配");
+    }
+
+    const chr = state.cartridge.chr;
+    if (this.cartridge.hasChrRam) {
+      if (!Array.isArray(chr) || chr.length !== this.cartridge.chr.length) {
+        throw new Error("存档中的 CHR RAM 尺寸不匹配");
+      }
+    }
+
+    this.cpu.loadState(state.cpu);
+    this.ppu.loadState(state.ppu);
+    this.apu.loadState(state.apu);
+    this.bus.mapper.loadState(state.mapper ?? {});
+    this.cycles = state.cycles;
+
+    this.cartridge.prgRam.set(prgRam);
+    if (this.cartridge.hasChrRam && chr) this.cartridge.chr.set(chr);
+    this.cartridge.mirroring = state.cartridge.mirroring as typeof this.cartridge.mirroring;
+
+    state.controllers.forEach((saved, index) => {
+      const controller = this.controllers[index];
+      if (!controller) return;
+      controller.state = saved.state & 0xff;
+      controller.strobe = saved.strobe;
+      controller.index = saved.index;
+    });
   }
 
   /** 当前帧的像素缓冲：256×240，小端 RGBA，可直接交给 ImageData。 */
