@@ -777,7 +777,11 @@ body {
 @media (pointer: coarse) {
   #app {
     /* 触屏手柄会占掉一截高度，电视相应再缩一点 */
-    max-width: min(640px, max(320px, calc((100dvh - 480px) * 256 / 240)));
+    max-width: min(640px, max(290px, calc((100dvh - 560px) * 256 / 240)));
+  }
+
+  .keys {
+    display: none; /* 触屏设备不需要键盘提示 */
   }
 
   .touch:not([hidden]) {
@@ -862,12 +866,45 @@ body {
 }
 
 @media (max-width: 560px) {
+  /* 窄屏仍保持左右布局：按键虽挤一点，但整机高度比竖排少一截 */
   .deck {
-    flex-direction: column;
+    flex-direction: row;
+    gap: 8px;
+    padding: 12px 10px 10px;
+    align-items: stretch;
   }
 
   .slot {
-    min-height: 84px;
+    min-height: 96px;
+    padding: 10px 8px;
+  }
+
+  .slot__title {
+    font-size: 9px;
+    letter-spacing: 0.16em;
+  }
+
+  .deck__panel {
+    gap: 8px;
+  }
+
+  .deck__buttons {
+    gap: 4px;
+  }
+
+  .btn {
+    min-height: 28px;
+    padding: 0 7px;
+    font-size: 8px;
+    letter-spacing: 0.08em;
+  }
+
+  .cart-label {
+    padding: 6px 8px;
+  }
+
+  .cart-label__name {
+    font-size: 10px;
   }
 
   .tv__strip {
