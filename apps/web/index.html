@@ -16,6 +16,11 @@
           <div class="tv__screen">
             <!-- canvas 由 Screen 插入到最前面，保证下面的覆层压在画面之上 -->
             <div class="crt" aria-hidden="true"></div>
+            <div class="hud" data-hud hidden aria-hidden="true">
+              <span data-hud-fps>-- FPS</span>
+              <span data-hud-frame>-- ms</span>
+              <span data-hud-speed>1×</span>
+            </div>
             <div class="tv__idle" data-idle>
               <p class="tv__idle-title" data-idle-title>INSERT CARTRIDGE</p>
               <p class="tv__idle-hint" data-idle-hint>拖入 .nes 文件，或点击下方卡带槽</p>

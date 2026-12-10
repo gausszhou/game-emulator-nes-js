@@ -249,6 +249,31 @@ body {
   opacity: 0.9;
 }
 
+/* 性能面板：压在画面左下角，不参与事件 */
+.hud {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  padding: 3px 7px;
+  font-size: 9px;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--idle-text);
+  background: rgba(0, 0, 0, 0.58);
+  border: 1px solid color-mix(in srgb, var(--idle-text) 22%, transparent);
+  border-radius: 4px;
+  text-shadow: 0 0 6px var(--idle-glow);
+  pointer-events: none;
+}
+
+.hud[hidden] {
+  display: none;
+}
+
 .tv__idle {
   position: absolute;
   inset: 0;

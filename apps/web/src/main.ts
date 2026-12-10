@@ -1,6 +1,7 @@
 import "./style.css";
 import { NES, type NESState } from "@gausszhou/nes";
 import { Audio } from "./audio";
+import { formatHud } from "./hud";
 import { bindKeyboard } from "./input";
 import { Player } from "./player";
 import { Screen } from "./screen";
@@ -36,6 +37,10 @@ const ffButton = requireElement<HTMLButtonElement>("[data-ff]");
 const saveButton = requireElement<HTMLButtonElement>("[data-save]");
 const loadButton = requireElement<HTMLButtonElement>("[data-load]");
 const soundInput = requireElement<HTMLInputElement>("[data-sound]");
+const hud = requireElement<HTMLElement>("[data-hud]");
+const hudFps = requireElement("[data-hud-fps]");
+const hudFrame = requireElement("[data-hud-frame]");
+const hudSpeed = requireElement("[data-hud-speed]");
 const labelName = requireElement<HTMLElement>("[data-label-name]");
 const statusLine = requireElement("[data-status]");
 const picker = requireElement<HTMLInputElement>("#picker");
@@ -105,6 +110,17 @@ function persistBattery() {
   if (data) saveBattery(localStorage, cartridge.name, cartridge.bytes.byteLength, data);
 }
 
+/** 把 Player 的运行指标写进画面左下角的小面板。 */
+function updateHud() {
+  hud.hidden = !powered;
+  if (!powered) return;
+
+  const text = formatHud(player.stats);
+  hudFps.textContent = text.fps;
+  hudFrame.textContent = text.frame;
+  hudSpeed.textContent = text.speed;
+}
+
 /** 根据「有没有卡带 / 有没有开机」同步整块界面。 */
 function syncUi() {
   led.classList.toggle("is-on", powered);
@@ -134,6 +150,8 @@ function syncUi() {
   } else {
     setStatus(`${cartridge.name} · ${(cartridge.bytes.byteLength / 1024).toFixed(1)} KB`);
   }
+
+  updateHud();
 }
 
 /** 装载卡带：复位模拟器并（可选）恢复电池存档。 */
@@ -306,3 +324,4 @@ document.addEventListener("visibilitychange", () => {
 
 applyTheme(initialTheme());
 syncUi();
+window.setInterval(updateHud, 250);
