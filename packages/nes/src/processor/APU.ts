@@ -9,6 +9,8 @@
  * 省掉一层半速时钟，周期数值与硬件一致。
  */
 
+import { HardwareFilter } from "./AudioFilter";
+
 const CPU_HZ = 1789773;
 
 /** 帧序列器每一步的 CPU 周期数（约 240 Hz）。 */
@@ -535,6 +537,11 @@ export class APU {
    */
   readMemory: (address: number) => number = () => 0;
 
+  /** 是否启用输出级的高通 / 低通模拟滤波（默认开启）。 */
+  filtersEnabled = true;
+
+  private readonly filter = new HardwareFilter();
+
   /** 已推进的 CPU 周期数。 */
   cycles = 0;
 
@@ -566,6 +573,7 @@ export class APU {
     this.ringRead = 0;
     this.ringWrite = 0;
     this.ringCount = 0;
+    this.filter.reset();
   }
 
   /** 帧序列器 / DMC 触发的 IRQ（电平保持到应答）。 */
@@ -642,6 +650,7 @@ export class APU {
 
   /** 推进 cpuCycles 个 CPU 周期，并按需生成采样。 */
   tick(cpuCycles: number) {
+    if (this.filter.sampleRate !== this.sampleRate) this.filter.setSampleRate(this.sampleRate);
     const cyclesPerSample = CPU_HZ / this.sampleRate;
 
     for (let i = 0; i < cpuCycles; i++) {
@@ -661,7 +670,8 @@ export class APU {
       this.sampleAccumulator += 1;
       if (this.sampleAccumulator >= cyclesPerSample) {
         this.sampleAccumulator -= cyclesPerSample;
-        this.pushSample(this.mix());
+        const mixed = this.mix();
+        this.pushSample(this.filtersEnabled ? this.filter.process(mixed) : mixed);
       }
     }
   }
