@@ -224,3 +224,44 @@ describe("PPU / sprite 0 hit 与精灵溢出", () => {
     expect(ppu.frameBuffer[100 * 256 + 8 * 8]).toBe(PALETTE[0x0f]);
   });
 });
+
+describe("PPU / 逐 dot 精灵评估", () => {
+  it("在 dot 100 改 OAM：已评估的槽位不影响下一行，未评估的槽位会生效", () => {
+    const { ppu, cartridge } = setup();
+    fillTile(cartridge, 1, 0xff, 0x00);
+    ppu.paletteRam[0x11] = 0x16;
+
+    // 两个精灵一开始都在屏幕外
+    writeOam(ppu, 0, 200, 1, 0x00, 20); // 序号 0：dot 65 评估
+    writeOam(ppu, 63, 200, 1, 0x00, 50); // 序号 63：dot 254 评估
+    ppu.writeRegister(1, 0x10);
+
+    // 走到第 100 行 dot 100
+    let guard = 0;
+    while ((ppu.scanline !== 100 || ppu.dot < 100) && guard < 400 * 341) {
+      ppu.step();
+      guard++;
+    }
+
+    // 此时序号 0 已经评估完，序号 63 还没轮到
+    writeOam(ppu, 0, 99, 1, 0x00, 20);
+    writeOam(ppu, 63, 99, 1, 0x00, 50);
+
+    // 第 101 行：序号 0 缺席，序号 63 已在 dot 254 被评估进来
+    while ((ppu.scanline !== 101 || ppu.dot < 256) && guard < 400 * 341) {
+      ppu.step();
+      guard++;
+    }
+    // 第 101 行：序号 0 缺席，序号 63 已经生效
+    expect(ppu.frameBuffer[101 * 256 + 20]).toBe(PALETTE[0x0f]);
+    expect(ppu.frameBuffer[101 * 256 + 50]).toBe(PALETTE[0x16]);
+
+    // 第 102 行：第 101 行重新评估时两个精灵都已经在屏幕内
+    while ((ppu.scanline !== 102 || ppu.dot < 256) && guard < 400 * 341) {
+      ppu.step();
+      guard++;
+    }
+    expect(ppu.frameBuffer[102 * 256 + 20]).toBe(PALETTE[0x16]);
+    expect(ppu.frameBuffer[102 * 256 + 50]).toBe(PALETTE[0x16]);
+  });
+});
