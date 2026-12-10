@@ -56,6 +56,20 @@
 - `COMPATIBILITY.md`：支持的 Mapper 矩阵、已知差异与自测清单
 - GitHub Pages 自动部署：`.github/workflows/deploy.yml`（push main 触发，构建 → 上传 → 部署）
 - `vite build --mode pages`：资源路径带上 `/game-emulator-nes-js/` 前缀，本地开发仍用根路径
+- CPU 补全未定义操作码：KIL/JAM、ANC、ALR、ARR、AXS、ANE、LAS、SHA/SHX/SHY/TAS，
+  含跨页周期与 KIL 锁死语义；剩余未定义地址继续按 2 周期 NOP 兜底
+- PPU 改为逐 dot 合成：背景在每个可见点即时取样，扫描线中途写 PPUMASK / PPUCTRL /
+  PPUSCROLL 立即影响后续像素；精灵在上一行 dot 65-256 逐个评估，dot 257 提交
+- APU 接通 DMC：从 CPU 总线取指、7 位增量输出、loop、采样结束 IRQ 与 `$4011` 直接电平
+- APU 输出级新增 37Hz 高通 + 14kHz 低通一阶模拟滤波，系数随采样率重算
+- 核心完整状态快照：`NES.saveState()` / `loadState()` 覆盖 CPU / PPU / APU /
+  Mapper / PRG RAM / CHR RAM / 镜像方式 / 手柄，带版本号与尺寸校验
+- Web 暂停 / 继续、1×/2×/4× 快进、即时存档 SAVE ST / LOAD ST，
+  存档按 ROM 名 + 大小写入 localStorage，与电池存档分开命名空间
+- Web 画面左下角性能面板：实时 FPS、每帧模拟耗时、当前倍速，暂停显示 PAUSED
+- Web 移动端触屏手柄：Pointer Events 多指、D-pad + A/B/Select/Start，仅触屏设备显示
+- 测试增至 183 条：未定义操作码 11、DMC 6、滤波 4、状态快照 5、
+  子扫描线 4、Web 控制/存档/HUD/触屏 12 等
 
 ### 变更
 
@@ -113,6 +127,8 @@
 - 修复渲染关闭时 PPU 仍更新滚动寄存器 `v`、踩坏 CPU 连续 VRAM 写入的问题（nestest 菜单错位的根因）
 - 修复背景渲染每个点循环 240 条扫描线、单帧约 2100 万次迭代的性能问题
 - 测试夹具 `test/helpers/cpu.ts` 抽出共享的 CPU 构建函数，供指令与被禁操作码测试复用
+- 修复 RESET / 换卡时只复位 CPU 与 APU、PPU 寄存器残留的问题：`loadROM()` 现在统一调用 `ppu.reset()`
+- 修复 Web 暂停后恢复时把暂停时长补成一大串帧的问题：恢复时重置时间累加器
 
 ## [0.0.0] - 2025-03-25
 

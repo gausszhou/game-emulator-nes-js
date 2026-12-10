@@ -11,8 +11,9 @@
 | --- | --- |
 | ![FC 主题](docs/screenshot-running.png) | ![NES 主题](docs/screenshot-nes.png) |
 
-> 当前进度：M1–M5 已完成——CPU 全指令（nestest 全量 8991 条逐行一致）、
-> 精灵与滚动、APU 音频、Mapper 0/1/2/3/4、电池存档；正在做 M6 体验与工程化。
+> 当前进度：M0–M6 全部完成——CPU 全指令与未定义操作码（nestest 全量 8991 条逐行一致）、
+> 逐 dot 精灵/背景渲染、APU 五声道（含 DMC 与模拟滤波）、Mapper 0/1/2/3/4、
+> 电池存档与即时存档、暂停/快进、性能面板、触屏手柄。
 > 进度见 [ROADMAP.md](./ROADMAP.md)，兼容性见 [COMPATIBILITY.md](./COMPATIBILITY.md)，
 > 变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -37,6 +38,11 @@ pnpm build       # core 类型产物 + web 静态站点
 pnpm preview     # 预览 web 构建产物（端口同为 8420）
 ```
 
+键盘：1P 方向键 + `Z`/`X`，`Enter` START、右 `Shift` SELECT；2P `WASD` + `J`/`K`。
+触屏设备会自动出现屏幕下方的手柄。主机面板上的 `PAUSE` / `FF` 切换暂停与 1×/2×/4× 快进，
+`SAVE ST` / `LOAD ST` 按 ROM 名 + 大小保存/恢复即时存档（localStorage），
+画面左下角显示 FPS、每帧耗时与倍速。
+
 CPU 一致性测试需要 nestest ROM 与参考日志（不进仓库）：
 
 ```bash
@@ -51,9 +57,13 @@ apps/web/                # @gausszhou/nes-web —— 浏览器宿主
 ├── public/
 └── src/
     ├── main.ts          # 入口：装配 NES + Screen + Player
-    ├── player.ts        # 帧循环（requestAnimationFrame）
+    ├── player.ts        # 帧循环、暂停/快进、运行指标
     ├── screen.ts        # Canvas 渲染
-    ├── input.ts         # 键盘 → 手柄
+    ├── input.ts         # 键盘 / 触屏 → 手柄
+    ├── audio.ts         # AudioWorklet 输出
+    ├── save-store.ts    # 电池存档持久化
+    ├── state-store.ts   # 即时存档持久化
+    ├── hud.ts           # 性能面板文字
     └── style.css
 
 packages/nes/            # @gausszhou/nes —— 无头模拟器核心
