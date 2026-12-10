@@ -1,10 +1,15 @@
 import "./style.css";
-import { NES } from "@gausszhou/nes";
+import { NES, type NESState } from "@gausszhou/nes";
 import { Audio } from "./audio";
 import { bindKeyboard } from "./input";
 import { Player } from "./player";
 import { Screen } from "./screen";
 import { loadBattery, saveBattery } from "./save-store";
+import {
+  hasState,
+  loadState as loadSavedState,
+  saveState as saveSavedState,
+} from "./state-store";
 
 function requireElement<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -26,6 +31,10 @@ const idleHint = requireElement("[data-idle-hint]");
 const slot = requireElement("[data-slot]");
 const powerButton = requireElement<HTMLButtonElement>("[data-power]");
 const resetButton = requireElement<HTMLButtonElement>("[data-reset]");
+const pauseButton = requireElement<HTMLButtonElement>("[data-pause]");
+const ffButton = requireElement<HTMLButtonElement>("[data-ff]");
+const saveButton = requireElement<HTMLButtonElement>("[data-save]");
+const loadButton = requireElement<HTMLButtonElement>("[data-load]");
 const soundInput = requireElement<HTMLInputElement>("[data-sound]");
 const labelName = requireElement<HTMLElement>("[data-label-name]");
 const statusLine = requireElement("[data-status]");
@@ -75,10 +84,19 @@ interface Cartridge {
 let cartridge: Cartridge | null = null;
 let powered = false;
 let saveTimer = 0;
+let statusTimer = 0;
+let stateReady = false;
 
 function setStatus(text: string, isError = false) {
+  window.clearTimeout(statusTimer);
   statusLine.textContent = text;
   statusLine.classList.toggle("error", isError);
+}
+
+/** 临时提示，过一会儿回到常规状态行。 */
+function flashStatus(text: string, isError = false, duration = 1800) {
+  setStatus(text, isError);
+  statusTimer = window.setTimeout(syncUi, duration);
 }
 
 function persistBattery() {
@@ -91,6 +109,14 @@ function persistBattery() {
 function syncUi() {
   led.classList.toggle("is-on", powered);
   resetButton.disabled = cartridge === null;
+  pauseButton.disabled = !powered;
+  ffButton.disabled = !powered;
+  saveButton.disabled = !powered;
+  loadButton.disabled = !powered || !stateReady;
+
+  pauseButton.textContent = player.isPaused ? "RESUME" : "PAUSE";
+  pauseButton.setAttribute("aria-pressed", String(player.isPaused));
+  ffButton.textContent = `FF ${player.currentSpeed}×`;
 
   idle.hidden = powered;
   if (!powered) {
@@ -144,6 +170,7 @@ async function insert(file: File) {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     cartridge = { name: file.name, bytes };
+    stateReady = hasState(localStorage, file.name, bytes.byteLength);
 
     const battery = loadBattery(localStorage, file.name, bytes.byteLength);
     boot(bytes, battery);
@@ -159,10 +186,74 @@ async function startAudio() {
   if (rate !== null) nes.apu.sampleRate = rate;
 }
 
+/** 把当前模拟器快照写进 localStorage。 */
+function persistState() {
+  if (!cartridge || !powered) return;
+
+  try {
+    const saved = saveSavedState(
+      localStorage,
+      cartridge.name,
+      cartridge.bytes.byteLength,
+      nes.saveState(),
+    );
+    stateReady = saved;
+    syncUi();
+    flashStatus(
+      saved ? "已保存即时存档" : "保存失败：浏览器存储空间不足",
+      !saved,
+    );
+  } catch (error) {
+    flashStatus(`保存失败：${error instanceof Error ? error.message : String(error)}`, true);
+  }
+}
+
+/** 从 localStorage 读取即时存档并恢复。 */
+function restoreState() {
+  if (!cartridge || !powered) return;
+
+  const saved = loadSavedState<NESState>(
+    localStorage,
+    cartridge.name,
+    cartridge.bytes.byteLength,
+  );
+
+  if (!saved) {
+    stateReady = false;
+    syncUi();
+    flashStatus("没有可读取的即时存档", true);
+    return;
+  }
+
+  try {
+    nes.loadState(saved);
+    player.refresh(); // 帧缓冲不在存档里，补画一帧
+    flashStatus("已读取即时存档");
+  } catch (error) {
+    flashStatus(`读取失败：${error instanceof Error ? error.message : String(error)}`, true);
+  }
+}
+
 powerButton.addEventListener("click", () => {
   if (powered) powerOff();
   else powerOn();
 });
+
+pauseButton.addEventListener("click", () => {
+  if (!powered) return;
+  const paused = player.togglePause();
+  syncUi();
+  flashStatus(paused ? "已暂停 · 按 RESUME 继续" : "继续运行");
+});
+
+ffButton.addEventListener("click", () => {
+  if (!powered) return;
+  const speed = player.cycleSpeed();
+  flashStatus(`快进 ${speed}×`);
+});
+
+saveButton.addEventListener("click", persistState);
+loadButton.addEventListener("click", restoreState);
 
 resetButton.addEventListener("click", () => {
   if (!cartridge) return;
