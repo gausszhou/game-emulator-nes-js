@@ -270,6 +270,7 @@ pauseButton.addEventListener("click", () => {
 ffButton.addEventListener("click", () => {
   if (!powered) return;
   const speed = player.cycleSpeed();
+  syncUi();
   flashStatus(`快进 ${speed}×`);
 });
 
