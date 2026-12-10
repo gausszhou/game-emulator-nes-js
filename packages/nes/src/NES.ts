@@ -71,6 +71,7 @@ export class NES {
     this.cartridge = cartridge;
     this.bus.loadCartridge(cartridge, mapper);
     this.ppu.loadCartridge(cartridge, mapper);
+    this.ppu.reset();
     this.cpu.reset();
     this.apu.reset();
     this.cycles = 0;
