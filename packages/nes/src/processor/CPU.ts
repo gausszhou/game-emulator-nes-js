@@ -113,6 +113,28 @@ const OP = {
   SRE: 63,
   /** 内存带进位右移后再做 ADC。 */
   RRA: 64,
+  /** 与立即数做 AND，并把结果的最高位送进 C。 */
+  ANC: 65,
+  /** 与立即数做 AND 后逻辑右移一位。 */
+  ALR: 66,
+  /** 与立即数做 AND 后带进位右移，并把结果的位 6/5 分别送进 C/V。 */
+  ARR: 67,
+  /** (A & X) - 立即数，结果写入 X。 */
+  AXS: 68,
+  /** 用 (A | 0xEE) & X & 立即数 载入 A。 */
+  ANE: 69,
+  /** A = X = S = 内存 & S。 */
+  LAS: 70,
+  /** 写 A & X & (地址高字节 + 1)。 */
+  SHA: 71,
+  /** 写 X & (地址高字节 + 1)。 */
+  SHX: 72,
+  /** 写 Y & (地址高字节 + 1)。 */
+  SHY: 73,
+  /** S = A & X，再写 S & (地址高字节 + 1)。 */
+  TAS: 74,
+  /** 锁死 CPU（KIL/JAM）。 */
+  KIL: 75,
 } as const;
 
 type Operation = (typeof OP)[keyof typeof OP];
@@ -346,11 +368,10 @@ add(0xfe, OP.INC, MODE.ABX, 7);
 
 // ---- 非法/未定义操作码 ----
 //
-// 这一批是 nestest 后半段实际会执行的指令（日志里带 `*` 标记）。
-// 语义按社区整理的「稳定」行为实现；读改写类指令没有跨页惩罚，SAX 作为写指令同理。
-//
-// 仍未实现的（KIL/JAM、ARR、ALR、AXS、ANE、SHA/SHX/SHY/TAS 等）会落到
-// step() 的兜底分支，按 2 周期 NOP 处理。
+// 这一批是 nestest 后半段实际会执行的指令（日志里带 `*` 标记），
+// 再加上社区整理的「稳定」未定义指令。读改写类指令没有跨页惩罚，写指令同理。
+// 仍有少数操作码在真实 6502 变体上行为不一致，这里按主流 NES 行为实现；
+// 完全没有定义的地址会落到 step() 的兜底分支，按 2 周期 NOP 处理。
 
 // SBC 的官方别名
 add(0xeb, OP.SBC, MODE.IMM, 2);
@@ -431,6 +452,43 @@ add(0x7b, OP.RRA, MODE.ABY, 7);
 add(0x63, OP.RRA, MODE.IZX, 8);
 add(0x73, OP.RRA, MODE.IZY, 8);
 
+// ANC ($0B/$2B)：AND 立即数，结果的最高位进 C
+add(0x0b, OP.ANC, MODE.IMM, 2);
+add(0x2b, OP.ANC, MODE.IMM, 2);
+
+// ALR ($4B)：AND 立即数后 LSR A
+add(0x4b, OP.ALR, MODE.IMM, 2);
+
+// ARR ($6B)：AND 立即数后带进位 ROR，C/V 取结果的位 6/5
+add(0x6b, OP.ARR, MODE.IMM, 2);
+
+// AXS/SBX ($CB)：(A & X) - 立即数 → X
+add(0xcb, OP.AXS, MODE.IMM, 2);
+
+// ANE/XAA ($8B)：(A | 0xEE) & X & 立即数 → A
+add(0x8b, OP.ANE, MODE.IMM, 2);
+
+// LAS ($BB)：内存 & S → A/X/S
+add(0xbb, OP.LAS, MODE.ABY, 4, true);
+
+// SHA/AHX ($9F 绝对,Y / $93 间接,Y)：写 A & X & (地址高 + 1)
+add(0x9f, OP.SHA, MODE.ABY, 5);
+add(0x93, OP.SHA, MODE.IZY, 6);
+
+// SHX ($9E)：写 X & (地址高 + 1)
+add(0x9e, OP.SHX, MODE.ABY, 5);
+
+// SHY ($9C)：写 Y & (地址高 + 1)
+add(0x9c, OP.SHY, MODE.ABX, 5);
+
+// TAS ($9B)：S = A & X，再写 S & (地址高 + 1)
+add(0x9b, OP.TAS, MODE.ABY, 5);
+
+// KIL/JAM：锁死 CPU，直到复位
+for (const opcode of [0x02, 0x12, 0x22, 0x32, 0x42, 0x52, 0x62, 0x72, 0x92, 0xb2, 0xd2, 0xf2]) {
+  add(opcode, OP.KIL, MODE.IMP, 2);
+}
+
 export class CPU {
   // 寄存器
   PC = 0x8000; // 程序计数器
@@ -442,6 +500,9 @@ export class CPU {
 
   /** 累计执行过的周期数（含 reset 的 7 个周期），nestest 比对用。 */
   cycles = 0;
+
+  /** KIL/JAM 之后 CPU 停止取指，只有复位能恢复。 */
+  halted = false;
 
   /** 内存访问一律走总线：RAM / PPU / APU / 手柄 / 卡带都挂在上面。 */
   private bus: Bus;
@@ -469,6 +530,7 @@ export class CPU {
     this.stallCycles = 0;
     this.nmiPending = false;
     this.irqPending = false;
+    this.halted = false;
     this.cycles = 7;
   }
 
@@ -489,6 +551,8 @@ export class CPU {
 
   /** 执行一条指令，返回消耗的周期数。 */
   step(): number {
+    if (this.halted) return this.tick(1);
+
     if (this.stallCycles > 0) {
       this.stallCycles--;
       return this.tick(1);
@@ -773,6 +837,67 @@ export class CPU {
         this.adc(rotated);
         break;
       }
+      case OP.ANC: {
+        this.A &= this.readByte(address);
+        this.setFlag(FLAG_C, (this.A & 0x80) !== 0);
+        this.setZN(this.A);
+        break;
+      }
+      case OP.ALR: {
+        this.A &= this.readByte(address);
+        this.setFlag(FLAG_C, (this.A & 0x01) !== 0);
+        this.A >>= 1;
+        this.setZN(this.A);
+        break;
+      }
+      case OP.ARR: {
+        const value = this.readByte(address);
+        let result = this.A & value;
+        result = (result >> 1) | (this.flag(FLAG_C) ? 0x80 : 0);
+        this.setFlag(FLAG_C, (result & 0x40) !== 0);
+        this.setFlag(FLAG_V, ((result & 0x40) !== 0) !== ((result & 0x20) !== 0));
+        this.A = result;
+        this.setZN(result);
+        break;
+      }
+      case OP.AXS: {
+        const value = this.readByte(address);
+        const difference = (this.A & this.X) - value;
+        this.setFlag(FLAG_C, difference >= 0);
+        this.X = difference & 0xff;
+        this.setZN(this.X);
+        break;
+      }
+      case OP.ANE: {
+        // 常量 0xEE 是 RP2A03 上实测的 magic；不同 6502 变体会不同。
+        this.A = (this.A | 0xee) & this.X & this.readByte(address);
+        this.setZN(this.A);
+        break;
+      }
+      case OP.LAS: {
+        const value = this.readByte(address) & this.SP;
+        this.A = value;
+        this.X = value;
+        this.SP = value;
+        this.setZN(value);
+        break;
+      }
+      case OP.SHA:
+        this.writeByte(address, (this.A & this.X & ((address >> 8) + 1)) & 0xff);
+        break;
+      case OP.SHX:
+        this.writeByte(address, (this.X & ((address >> 8) + 1)) & 0xff);
+        break;
+      case OP.SHY:
+        this.writeByte(address, (this.Y & ((address >> 8) + 1)) & 0xff);
+        break;
+      case OP.TAS:
+        this.SP = this.A & this.X;
+        this.writeByte(address, (this.SP & ((address >> 8) + 1)) & 0xff);
+        break;
+      case OP.KIL:
+        this.halted = true;
+        break;
       default:
         break;
     }
